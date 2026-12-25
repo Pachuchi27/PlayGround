@@ -1,0 +1,255 @@
+// ============================================================
+// CAT WORLD · config.js
+// World layout, palettes, breeds, names, objects and helpers.
+// ============================================================
+
+export const VIEW_W = 640;
+export const VIEW_H = 400;
+export const MAX_CATS = 14;
+export const MAX_LOG = 30;
+export const DAY_SECONDS = 18;      // 1 simulated cat-day = 18 seconds (kittens mature in ~7 min)
+export const WORLD_DAY_SECONDS = 240; // world day rollover (4 min)
+export const SAVE_KEY = 'cat-world-save-v1';
+
+export const ALLEY = { x1: 30, y1: 118, x2: 610, y2: 384 };
+
+export const ENTRANCES = [
+  { id: 'west', name: 'west gate', x: 16, y: 286, inside: { x: 76, y: 286 }, exit: { x: 4, y: 286 } },
+  { id: 'east', name: 'east gate', x: 624, y: 232, inside: { x: 558, y: 232 }, exit: { x: 636, y: 232 } },
+  { id: 'south', name: 'south gap', x: 432, y: 396, inside: { x: 432, y: 334 }, exit: { x: 432, y: 408 } },
+];
+
+export const BOWLS = {
+  food: { id: 'food', name: 'food bowl', x: 240, y: 252, r: 28 },
+  water: { id: 'water', name: 'water bowl', x: 306, y: 302, r: 28 },
+};
+
+export const SLEEP_SPOTS = [
+  { id: 'box-top', name: 'cardboard shelter', x: 94, y: 139, cap: 2 },
+  { id: 'box-left', name: 'cozy box', x: 86, y: 346, cap: 2 },
+  { id: 'crate-right', name: 'crate nook', x: 558, y: 338, cap: 1 },
+];
+
+export const BURROWS = [
+  { id: 'wall-crack', name: 'wall crack', x: 172, y: 124 },
+  { id: 'corner-hole', name: 'corner hole', x: 458, y: 376 },
+  { id: 'dumpster-gap', name: 'dumpster gap', x: 600, y: 184 },
+  { id: 'pavement-crack', name: 'pavement crack', x: 56, y: 250 },
+];
+
+export const DONATION_SPOTS = [
+  { x: 436, y: 178 }, { x: 152, y: 266 }, { x: 372, y: 206 },
+  { x: 548, y: 266 }, { x: 196, y: 328 }, { x: 498, y: 196 },
+];
+
+export const LANDMARKS = [
+  { id: 'dumpster', name: 'Dumpster', icon: '🗑️', x: 520, y: 108, r: 62, desc: 'A great place to nap in the shade. Food donations often turn up nearby.' },
+  { id: 'shelter-top', name: 'Cardboard shelter', icon: '📦', x: 70, y: 130, r: 30, desc: 'A sheltered sleeping spot. Cats curl up here to recover energy.' },
+  { id: 'shelter-left', name: 'Cozy box', icon: '📦', x: 64, y: 342, r: 30, desc: 'A quiet cardboard nook where cats can sleep without being disturbed.' },
+  { id: 'crate-right', name: 'Crate nook', icon: '🪵', x: 535, y: 334, r: 28, desc: 'An old produce crate that makes a fine lookout and nap spot.' },
+  { id: 'plants', name: 'Alley plants', icon: '🪴', x: 368, y: 152, r: 24, desc: 'Weeds and potted plants thriving between the bricks.' },
+  { id: 'yarn', name: 'Lost yarn ball', icon: '🧶', x: 398, y: 310, r: 22, desc: 'A forgotten toy. Playful cats love bouncing around it.' },
+];
+
+// ---------- utilities ----------
+export const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+export const lerp = (a, b, t) => a + (b - a) * t;
+export const rnd = (a = 1, b) => (b === undefined ? Math.random() * a : a + Math.random() * (b - a));
+export const rndInt = (a, b) => Math.floor(rnd(a, b + 1));
+export const pick = arr => arr[Math.floor(Math.random() * arr.length)];
+export const chance = p => Math.random() < p;
+export function weighted(items) {
+  let total = 0;
+  for (const it of items) total += it.w;
+  let r = Math.random() * total;
+  for (const it of items) { r -= it.w; if (r <= 0) return it.v; }
+  return items[items.length - 1].v;
+}
+export const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+export const lerpAngle = (a, b, t) => {
+  let d = ((b - a + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
+  return a + d * t;
+};
+export const hashStr = s => {
+  let h = 2166136261;
+  for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); }
+  return h >>> 0;
+};
+export function seeded(seed) {
+  let a = seed | 0;
+  return function () {
+    a |= 0; a = (a + 0x6D2B79F5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+export const uid = (prefix = 'c') => prefix + '_' + Math.random().toString(36).slice(2, 8) + Date.now().toString(36).slice(-3);
+
+// ---------- world palettes ----------
+export const FUR_PALETTES = {
+  black:     { base: '#343b42', dark: '#20262b', light: '#4d5760', stripe: '#191e23', name: 'black' },
+  blue:      { base: '#74858f', dark: '#566670', light: '#95a5ad', stripe: '#495963', name: 'blue-gray' },
+  chocolate: { base: '#6f4937', dark: '#4e3227', light: '#8f644d', stripe: '#3f281f', name: 'chocolate' },
+  lilac:     { base: '#ae95a0', dark: '#8a727d', light: '#c9b3bc', stripe: '#7c6470', name: 'lilac' },
+  cinnamon:  { base: '#ad6b44', dark: '#824c2f', light: '#cb8b60', stripe: '#6c3d25', name: 'cinnamon' },
+  fawn:      { base: '#d6aa84', dark: '#b38865', light: '#e9c6a5', stripe: '#9b7252', name: 'fawn' },
+  orange:    { base: '#e18b4c', dark: '#b86233', light: '#f5b57b', stripe: '#a85428', name: 'orange' },
+  cream:     { base: '#efd3a7', dark: '#cfae80', light: '#fae8c6', stripe: '#c49a67', name: 'cream' },
+};
+
+export const POINT_PALETTES = {
+  seal:     { body: '#e9dcc4', point: '#433731', dark: '#2e2522', light: '#f1e7d5', name: 'seal point' },
+  chocolate:{ body: '#eee0c9', point: '#644636', dark: '#493126', light: '#f4ead9', name: 'chocolate point' },
+  blue:     { body: '#e4e2d8', point: '#687c89', dark: '#4d5e69', light: '#eeece5', name: 'blue point' },
+  lilac:    { body: '#eee7e1', point: '#a38b98', dark: '#806b78', light: '#f6f1ed', name: 'lilac point' },
+  flame:    { body: '#f0e3d1', point: '#d88a55', dark: '#b46a3d', light: '#f7eddf', name: 'flame point' },
+  cream:    { body: '#f2e8d7', point: '#d6b58e', dark: '#b3936e', light: '#f8f0e4', name: 'cream point' },
+};
+
+export const WHITE_FUR = '#f4f1e6';
+export const WHITE_SHADE = '#d7d6ca';
+export const INNER_EAR = '#e7a39c';
+export const NOSE_PINK = '#d98f8f';
+
+export const EYE_COLORS = {
+  blue:      { hex: '#5b9bd5', name: 'blue' },
+  lightblue: { hex: '#9ad7ea', name: 'light blue' },
+  gray:      { hex: '#8e9aa3', name: 'gray' },
+  silver:    { hex: '#c9d3d5', name: 'silver' },
+  violet:    { hex: '#9c82c7', name: 'violet' },
+  brown:     { hex: '#8a5a36', name: 'brown' },
+  amber:     { hex: '#dba642', name: 'amber' },
+  black:     { hex: '#2b2c2c', name: 'black' },
+  green:     { hex: '#7da45c', name: 'green' },
+};
+
+export const PATTERN_NAMES = {
+  solid: 'solid', tabby: 'tabby', spotted: 'spotted', bicolor: 'bicolor',
+  calico: 'calico', tortoiseshell: 'tortoiseshell', tuxedo: 'tuxedo',
+  colorpoint: 'colorpoint', van: 'van pattern',
+};
+
+export const FUR_LENGTH_NAMES = { short: 'short plush', long: 'long fluffy', hairless: 'hairless' };
+export const EAR_NAMES = { pointy: 'pointed ears', round: 'rounded ears', fold: 'folded ears', tuft: 'tufted ears' };
+export const TAIL_NAMES = { long: 'long tail', short: 'short tail', curl: 'curled tail', plume: 'plumed tail' };
+export const BODY_NAMES = { cobby: 'cobby body', stocky: 'stocky body', sleek: 'sleek body', long: 'long body', standard: 'lithe body' };
+
+export const ORIGINS = [
+  { id: 'stray', label: 'Stray cat', icon: '🐾', text: 'A streetwise stray wandered in from the {gate}.' },
+  { id: 'abandoned', label: 'Abandoned cat', icon: '📦', text: 'Someone left {name} near the alley. A new chapter begins.' },
+  { id: 'lost', label: 'Lost cat', icon: '🔎', text: 'A lost cat named {name} slipped through the {gate}, looking for shelter.' },
+  { id: 'hungry', label: 'Searching for food', icon: '🍽️', text: '{name} followed the smell of food into the alley.' },
+  { id: 'kitten', label: 'Kitten from elsewhere', icon: '🌱', text: 'A tiny kitten named {name} tumbled in through the {gate}.' },
+  { id: 'purebred', label: 'Purebred on the streets', icon: '👑', text: 'A pedigreed {breed} named {name} ended up on the streets and found the alley.' },
+];
+
+export const BREEDS = {
+  mixed: {
+    name: 'Mixed Breed', origin: 'Everywhere', size: 1.0,
+    blurb: 'A one-of-a-kind domestic cat shaped by its own genes.',
+    tendency: { curious: .58, social: .55, active: .55, bold: .5, affectionate: .55, independent: .5, hunter: .5, groomer: .5 },
+  },
+  persian: {
+    name: 'Persian', origin: 'Iran', size: .96,
+    blurb: 'Calm, plush and regal. Loves soft blankets and gentle routines.',
+    tendency: { curious: .35, social: .48, active: .26, bold: .32, affectionate: .82, independent: .56, hunter: .2, groomer: .86 },
+  },
+  maine_coon: {
+    name: 'Maine Coon', origin: 'United States', size: 1.12,
+    blurb: 'A gentle giant with tufted ears, a plumed tail and a confident stride.',
+    tendency: { curious: .68, social: .6, active: .58, bold: .72, affectionate: .62, independent: .62, hunter: .62, groomer: .45 },
+  },
+  siamese: {
+    name: 'Siamese', origin: 'Thailand', size: .95,
+    blurb: 'Sleek, vocal and deeply social. Hates being left out of anything.',
+    tendency: { curious: .82, social: .92, active: .76, bold: .6, affectionate: .88, independent: .2, hunter: .55, groomer: .55 },
+  },
+  bengal: {
+    name: 'Bengal', origin: 'United States', size: 1.0,
+    blurb: 'A spotted athlete with endless curiosity and a love of chasing mice.',
+    tendency: { curious: .9, social: .55, active: .92, bold: .78, affectionate: .45, independent: .55, hunter: .94, groomer: .35 },
+  },
+  british_shorthair: {
+    name: 'British Shorthair', origin: 'United Kingdom', size: 1.05,
+    blurb: 'A round, plush companion with a mellow temperament and steady habits.',
+    tendency: { curious: .45, social: .55, active: .32, bold: .5, affectionate: .68, independent: .62, hunter: .35, groomer: .55 },
+  },
+  ragdoll: {
+    name: 'Ragdoll', origin: 'United States', size: 1.1,
+    blurb: 'Soft, blue-eyed and trusting. Prefers cuddles to conflict.',
+    tendency: { curious: .45, social: .82, active: .35, bold: .3, affectionate: .94, independent: .25, hunter: .25, groomer: .66 },
+  },
+  sphynx: {
+    name: 'Sphynx', origin: 'Canada', size: .93,
+    blurb: 'Hairless, warm and mischievous. Follows its people everywhere.',
+    tendency: { curious: .8, social: .9, active: .74, bold: .65, affectionate: .9, independent: .18, hunter: .45, groomer: .8 },
+  },
+  scottish_fold: {
+    name: 'Scottish Fold', origin: 'Scotland', size: .98,
+    blurb: 'Folded ears, round eyes and a calm, adaptable nature.',
+    tendency: { curious: .55, social: .62, active: .42, bold: .45, affectionate: .78, independent: .42, hunter: .38, groomer: .58 },
+  },
+  turkish_angora: {
+    name: 'Turkish Angora', origin: 'Türkiye', size: .98,
+    blurb: 'Elegant and silky, often with odd eyes. Graceful, curious and social.',
+    tendency: { curious: .78, social: .75, active: .68, bold: .58, affectionate: .72, independent: .46, hunter: .58, groomer: .7 },
+  },
+  norwegian_forest: {
+    name: 'Norwegian Forest Cat', origin: 'Norway', size: 1.1,
+    blurb: 'A shaggy outdoor adventurer built for climbing and cold nights.',
+    tendency: { curious: .72, social: .48, active: .64, bold: .72, affectionate: .52, independent: .72, hunter: .78, groomer: .45 },
+  },
+};
+export const PURE_BREED_IDS = Object.keys(BREEDS).filter(id => id !== 'mixed');
+
+export const CAT_NAMES = [
+  'Pelusa', 'Luna', 'Milo', 'Mochi', 'Pepper', 'Clover', 'Sushi', 'Nori', 'Mango',
+  'Pixel', 'Ziggy', 'Willow', 'Hazel', 'Ollie', 'Biscuit', 'Pumpkin', 'Sage', 'Tofu',
+  'Coco', 'Marmalade', 'Misty', 'Jinx', 'Onyx', 'Pearl', 'Sunny', 'Rusty', 'Simba',
+  'Nala', 'Kimchi', 'Boba', 'Gnocchi', 'Waffles', 'Pickle', 'Comet', 'Nova', 'Ember',
+  'Puddle', 'Bean', 'Fig', 'Olive', 'Maple', 'Cedar', 'Storm', 'Snowy', 'Truffle',
+  'Poppy', 'Tiger', 'Smudge', 'Pebble', 'Bramble', 'Churro', 'Saffron', 'Yuki',
+];
+
+export const VISITOR_NAMES = ['Alex', 'Maya', 'Theo', 'Nina', 'Sam', 'Lila', 'Owen', 'Rosa', 'Kai', 'June', 'Felix', 'Ivy', 'Hugo', 'Zoe', 'Milo', 'Esme', 'Arlo', 'Tessa'];
+export const FAMILY_NAMES = ['Rivera', 'Chen', 'Novak', 'Okafor', 'Silva', 'Haddad', 'Tanaka', 'Kowalski', 'Bennett', 'Moreau', 'Costa', 'Lindqvist', 'Patel', 'Romero'];
+export const VISITOR_PERSONALITIES = [
+  { id: 'gentle', label: 'Gentle soul', icon: '🌷', blurb: 'Speaks softly and lets cats come to them.' },
+  { id: 'playful', label: 'Playful spirit', icon: '🎾', blurb: 'Loves wand toys and energetic kittens.' },
+  { id: 'patient', label: 'Patient observer', icon: '🕰️', blurb: 'Takes their time to earn a cat’s trust.' },
+  { id: 'chatty', label: 'Chatty companion', icon: '💬', blurb: 'Never runs out of things to say to a cat.' },
+  { id: 'calm', label: 'Quiet homebody', icon: '🛋️', blurb: 'Dreams of a sleepy cat by a sunny window.' },
+  { id: 'adventurous', label: 'Outdoor explorer', icon: '🎒', blurb: 'Hikes, gardens and likes a bold sidekick.' },
+];
+export const SKIN_TONES = ['#f4cfb5', '#e4b594', '#c58e69', '#9a6848', '#744b34', '#f0d7c2'];
+export const HAIR_COLORS = ['#2d2521', '#5a3a27', '#8b5b35', '#c28b52', '#e1c38a', '#7b7f87', '#b05d49', '#4c3a54'];
+export const SHIRT_COLORS = ['#d97762', '#6f9c8e', '#7a83bd', '#d9aa58', '#9b7bb5', '#5d99b0', '#b85f7f', '#6f8a55'];
+export const PANTS_COLORS = ['#3f5263', '#4f4b5b', '#3e5a4c', '#5b463c', '#2f3b48'];
+
+export const UPGRADES = {
+  blankets: { id: 'blankets', name: 'Cozy blankets', icon: '🧶', price: 15, desc: 'A softer nest in every shelter. Sleeping cats recover energy faster.' },
+  playCrate: { id: 'playCrate', name: 'Play crate', icon: '🧺', price: 20, desc: 'Toys and a scratching post. Cats get bored more slowly and play more often.' },
+  fountain: { id: 'fountain', name: 'Water fountain', icon: '⛲', price: 18, desc: 'A little fountain keeps the water bowl slowly refilling on its own.' },
+};
+
+export function clockParts(elapsed) {
+  const day = 1 + Math.floor(elapsed / WORLD_DAY_SECONDS);
+  const minutes = (18 * 60 + Math.floor((elapsed % WORLD_DAY_SECONDS) * 3)) % 1440;
+  const hh = String(Math.floor(minutes / 60)).padStart(2, '0');
+  const mm = String(minutes % 60).padStart(2, '0');
+  const hour = Math.floor(minutes / 60);
+  const phase = hour >= 5 && hour < 12 ? 'Morning' : hour >= 12 && hour < 18 ? 'Afternoon' : hour >= 18 ? 'Evening' : 'Night';
+  return { day, hh, mm, phase, text: `${hh}:${mm}` };
+}
+
+export function ageLabel(ageDays) {
+  if (ageDays < 1) return 'newborn';
+  if (ageDays < 24) return Math.floor(ageDays) + 'd';
+  if (ageDays < 365) return Math.floor(ageDays / 30) + 'mo';
+  return (ageDays / 365).toFixed(1) + 'y';
+}
+
+export function ageGroup(cat) {
+  return cat.ageDays < 24 ? 'kitten' : 'adult';
+}
