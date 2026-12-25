@@ -41,7 +41,7 @@
   function arrive(){
     if(state.pendingArrival||$("arrivalDialog").open)return;
     const cat=newCat();cat.ageDays=Math.floor(Math.random()*48)+2;state.registry.push(cat);state.pendingArrival=cat;
-    $("arrivalTitle").textContent=cat.name+" apareció en el callejón";$("arrivalPortrait").textContent="🐈";
+    $("arrivalTitle").textContent=cat.name+" apareció en el callejón";$("arrivalPortrait").innerHTML='<span class="arrival-cat-sprite" style="--fur:'+cat.genes.color+'">🐈</span>';
     $("arrivalText").textContent=(cat.sex==="hembra"?"Hembra":"Macho")+" · "+cat.ageDays+" días · "+cat.breed+". Apariencia: "+appearanceText(cat)+". Parece "+rand(["cansado, pero alerta","asustado y algo deshidratado","curioso, aunque necesita alimento","tranquilo, pero busca refugio"])+". ¿Qué hacemos?";
     record(cat,"Llegada al callejón");$("arrivalDialog").showModal();
   }
