@@ -40,7 +40,7 @@
   function effect(x,y,emoji){const el=document.createElement("span");el.className="effect";el.textContent=emoji;el.style.left=x+"%";el.style.top=y+"%";$("effectsLayer").append(el);setTimeout(()=>el.remove(),1500);}
   function arrive(){
     if(state.pendingArrival||$("arrivalDialog").open)return;
-    const cat=newCat();cat.ageDays=Math.floor(Math.random()*48)+2;state.registry.push(cat);state.pendingArrival=cat;
+    const cat=newCat();cat.ageDays=180+Math.floor(Math.random()*1800);state.registry.push(cat);state.pendingArrival=cat;
     $("arrivalTitle").textContent=cat.name+" apareció en el callejón";$("arrivalPortrait").innerHTML='<span class="arrival-cat-sprite" style="--fur:'+cat.genes.color+'">🐈</span>';
     $("arrivalText").textContent=(cat.sex==="hembra"?"Hembra":"Macho")+" · "+cat.ageDays+" días · "+cat.breed+". Apariencia: "+appearanceText(cat)+". Parece "+rand(["cansado, pero alerta","asustado y algo deshidratado","curioso, aunque necesita alimento","tranquilo, pero busca refugio"])+". ¿Qué hacemos?";
     record(cat,"Llegada al callejón");$("arrivalDialog").showModal();
@@ -113,7 +113,7 @@
   function tick(){
     if(state.paused)return;
     state.totalMinutes+=5;state.minutes=(state.minutes+5)%1440;const newDay=Math.floor(state.totalMinutes/1440)+1;
-    if(newDay>state.day){state.day=newDay;notify("🌅 Comenzó el día "+state.day+".");}
+    if(newDay>state.day){state.day=newDay;state.cats.filter(c=>c.birthMinute===null).forEach(c=>c.ageDays=(c.ageDays||0)+1);notify("🌅 Comenzó el día "+state.day+".");}
     state.food=clamp(state.food-.12*state.cats.length,0,100);state.water=clamp(state.water-.16*state.cats.length,0,100);
     state.cats.slice().forEach(cat=>{
       if(cat.pregnancy){cat.hunger=clamp(cat.hunger+.5,0,100);cat.energy=clamp(cat.energy-.25,0,100);if(chance(.08))cat.mood="Buscando un rincón tranquilo";if(state.totalMinutes>=cat.pregnancy.dueMinute)giveBirth(cat);}
