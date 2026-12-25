@@ -3,10 +3,16 @@
 // Per-frame cat simulation: needs, moods and behavior handlers.
 // ============================================================
 import {
-  ALLEY, BOWLS, BURROWS, DAY_SECONDS, WORLD_DAY_SECONDS, MAX_CATS,
+  ALLEY, BOWLS, BURROWS, DAY_SECONDS, WORLD_DAY_SECONDS, MAX_CATS, NURSERY_BOX, NURSING_SPOT,
+  GROWTH_STAGE_LABELS, PREGNANCY_SECONDS, LITTER_MIN, LITTER_MAX,
   clamp, lerp, rnd, rndInt, pick, chance, weighted, ageGroup, ageLabel,
+  growthStageForAge, growthStageOf, clockParts, dayNumberAt, uid,
 } from './config.js';
-import { catById, addLog, createKitten } from './state.js';
+import { LOCI, inheritGenome, genomeSignature, randomGenome } from './genetics.js';
+import {
+  catById, addLog, createKitten, syncRecord, hasNewbornKittens, getNewbornKittens,
+  notifyEvent, addNotification,
+} from './state.js';
 import {
   bubble, note, sound, hearts, heartsBig, sparkles, crumbs, droplets, zzz,
 } from './fx.js';
@@ -14,7 +20,7 @@ import {
   isBusy, affinity, changeAffinity, impulseJump, faceToward, moveCat,
   startIdle, startWander, startGroom, startSleep, startPlay, startPlayWithPartner,
   startFight, startFlee, startKittenFollow, startHunt, startSocial, decideNextAction,
-  triggerNearbySurprise,
+  triggerNearbySurprise, startNursingTrip,
 } from './cat-core.js';
 
 function finishAction(c, delay = 0.6) {
@@ -26,28 +32,217 @@ function finishAction(c, delay = 0.6) {
   c.anim.headDip = 0;
 }
 
-export function createLitter(state, mom, dad, fx) {
-  const room = MAX_CATS - state.cats.length;
-  if (room <= 0) return [];
-  const count = Math.min(rndInt(1, 3), room);
+function uniqueLitterGenome(mom, dad, seen) {
+  let genome = inheritGenome(mom, dad);
+  let sig = genomeSignature(genome);
+  let attempts = 0;
+  while (seen.has(sig) && attempts++ < 80) {
+    genome = inheritGenome(mom, dad);
+    sig = genomeSignature(genome);
+  }
+  // Extremely unlikely fallback: nudge one inherited allele until unique.
+  let guard = 0;
+  while (seen.has(sig) && guard++ < 400) {
+    const locus = pick(Object.keys(LOCI));
+    const alleles = LOCI[locus].alleles;
+    const other = pick(alleles);
+    if (other && !genome[locus].includes(other)) genome[locus] = [genome[locus][0], other];
+    else if (other) genome[locus] = [other, other];
+    sig = genomeSignature(genome);
+  }
+  seen.add(sig);
+  return genome;
+}
+
+export function createLitter(state, mom, dad, fx, opts = {}) {
+  if (!mom) return [];
+  const resolvedFather = (dad && dad.genome) ? dad
+    : (dad?.id && state.records?.[dad.id]) ? state.records[dad.id]
+      : dad || null;
+  const father = resolvedFather && resolvedFather.genome ? resolvedFather : {
+    id: resolvedFather?.id || 'unknown_father',
+    name: resolvedFather?.name || 'Unknown father',
+    breed: resolvedFather?.breed || 'mixed',
+    gen: resolvedFather?.gen || 0,
+    genome: randomGenome(),
+    phenotype: resolvedFather?.phenotype || null,
+    relationships: {},
+  };
+  const count = Number.isFinite(opts.count)
+    ? clamp(Math.round(opts.count), LITTER_MIN, LITTER_MAX)
+    : rndInt(LITTER_MIN, LITTER_MAX);
+  const litterId = opts.litterId || uid('litter');
+  const bornAt = Number.isFinite(opts.birthAt) ? opts.birthAt : state.elapsed;
+  const cp = clockParts(bornAt);
+  const bornDay = dayNumberAt(bornAt);
+  const seen = new Set();
   const kids = [];
-  for (let i = 0; i < count; i++) kids.push(createKitten(state, mom, dad));
+  for (let i = 0; i < count; i++) {
+    const genome = uniqueLitterGenome(mom, father, seen);
+    const sex = chance(0.5) ? 'm' : 'f';
+    const kid = createKitten(state, mom, father, {
+      genome, sex, litterId, litterSize: count, index: i,
+      birthAt: bornAt, birthDay: bornDay,
+    });
+    kids.push(kid);
+  }
+  // Littermates share a nursery box, a litter record and sibling bonds.
   for (const k of kids) {
     k.siblingsIds = kids.filter(o => o !== k).map(o => o.id);
-    k.action = 'idle'; k.actionTimer = rnd(1, 2.5);
+    const box = NURSERY_BOX;
+    k.action = 'nursery_newborn';
+    k.actionTimer = rnd(1, 2.5);
+    k.targetId = null;
+    k.sleepSpotId = null;
+    k.homeX = k.x;
+    k.homeY = k.y;
+    for (const other of kids) {
+      if (other === k) continue;
+      k.relationships[other.id] = Math.max(k.relationships[other.id] || 0, rnd(8, 16));
+    }
+    syncRecord(state, k);
   }
+  state.litters = state.litters || {};
+  state.litters[litterId] = {
+    id: litterId,
+    motherId: mom.id,
+    motherName: mom.name,
+    fatherId: father.id,
+    fatherName: father.name,
+    bornAt,
+    day: bornDay,
+    time: cp.text,
+    size: count,
+    kittenIds: kids.map(k => k.id),
+    boxId: NURSERY_BOX.id,
+  };
   state.born = (state.born || 0) + count;
-  mom.mateCooldown = 120; dad.mateCooldown = 120;
-  mom.needs.libido = 0; dad.needs.libido = 0;
+
+  const preg = opts.pregnancy || mom.pregnancy;
+  mom.pregnancy = null;
+  mom.mateCooldown = 120;
+  mom.needs.libido = 0;
   mom.needs.fatigue = Math.min(100, mom.needs.fatigue + 14);
-  mom.anim.purr = 2.4;
-  addLog(state, '💗', `${mom.name} and ${dad.name} welcomed ${count === 1 ? 'a kitten' : count + ' kittens'}: ${kids.map(k => k.name).join(', ')}.`);
-  note(fx, `New litter! ${kids.map(k => k.name).join(', ')} ${count === 1 ? 'is' : 'are'} now exploring with ${mom.name}.`, 'gold');
+  mom.nurseCooldown = 0;
+  mom.anim.purr = 2.6;
+  mom.anim.crouch = 0;
+  mom.action = 'nursing';
+  mom.actionTimer = rnd(5, 7);
+  mom.targetId = null;
+  mom.sleepSpotId = null;
+  mom.targetX = NURSING_SPOT.x;
+  mom.targetY = NURSING_SPOT.y;
+  mom.x = clamp(NURSING_SPOT.x, ALLEY.x1, ALLEY.x2);
+  mom.y = clamp(NURSING_SPOT.y, ALLEY.y1, ALLEY.y2);
+  faceToward(mom, NURSERY_BOX.x, NURSERY_BOX.y, 1, 1);
+  mom.litterHistory = Array.isArray(mom.litterHistory) ? mom.litterHistory : [];
+  mom.litterHistory.push({
+    litterId, fatherId: father.id, fatherName: father.name, bornAt, day: bornDay, time: cp.text,
+    size: count, kittenIds: kids.map(k => k.id),
+  });
+  if (Array.isArray(mom.pregnancyHistory) && mom.pregnancyHistory.length) {
+    const target = [...mom.pregnancyHistory].reverse().find(e => e.status === 'expecting');
+    if (target) {
+      target.status = 'birthed';
+      target.birthAt = bornAt;
+      target.birthDay = bornDay;
+      target.birthTime = cp.text;
+      target.litterId = litterId;
+      target.litterSize = count;
+      target.kittenIds = kids.map(k => k.id);
+    }
+  } else if (preg) {
+    mom.pregnancyHistory = [{
+      fatherId: preg.fatherId || father.id, fatherName: preg.fatherName || father.name,
+      conceivedAt: preg.conceivedAt, dueAt: preg.dueAt, dueDay: preg.dueDay,
+      status: 'birthed', birthAt: bornAt, birthDay: bornDay, birthTime: cp.text,
+      litterId, litterSize: count, kittenIds: kids.map(k => k.id),
+    }];
+  }
+  syncRecord(state, mom);
+  if (state.cats.includes(father)) {
+    father.mateCooldown = 120;
+    father.needs.libido = 0;
+    father.litterHistory = Array.isArray(father.litterHistory) ? father.litterHistory : [];
+    father.litterHistory.push({ litterId, motherId: mom.id, motherName: mom.name, bornAt, day: bornDay, time: cp.text, size: count, kittenIds: kids.map(k => k.id) });
+    syncRecord(state, father);
+  }
+  const names = kids.map(k => k.name).join(', ');
+  const fatherBit = father.name && father.name !== 'Unknown father' ? ` with ${father.name}` : '';
+  const text = `${mom.name} gave birth to ${count === 1 ? '1 healthy kitten' : count + ' healthy kittens'}${fatherBit}: ${names}.`;
+  notifyEvent(state, fx, '🎉', text, 'birth', 'gold', { catId: mom.id, litterId, count });
   sound(fx, 'litter');
-  if (fx.onLitter) fx.onLitter(mom, dad, kids);
+  if (fx && fx.onLitter) fx.onLitter(mom, father, kids);
   hearts(fx, mom.x, mom.y - 8, 9, 22);
   for (const k of kids) bubble(k, 'mew', 2);
   return kids;
+}
+
+export function startPregnancy(state, mom, dad, fx) {
+  if (!mom || mom.sex !== 'f' || mom.pregnancy) return null;
+  const father = (dad && dad.genome) ? dad : (dad?.id && state.records?.[dad.id]) ? state.records[dad.id] : dad || null;
+  const conceivedAt = state.elapsed;
+  const dueAt = conceivedAt + PREGNANCY_SECONDS;
+  const cp = clockParts(conceivedAt);
+  const dueCp = clockParts(dueAt);
+  const pregnancy = {
+    fatherId: father?.id || null,
+    fatherName: father?.name || null,
+    conceivedAt, dueAt, dueDay: dayNumberAt(dueAt), dueTime: dueCp.text,
+    status: 'expecting', progress: 0,
+  };
+  mom.pregnancy = pregnancy;
+  mom.pregnancyHistory = Array.isArray(mom.pregnancyHistory) ? mom.pregnancyHistory : [];
+  mom.pregnancyHistory.push({
+    fatherId: pregnancy.fatherId, fatherName: pregnancy.fatherName,
+    conceivedAt, day: dayNumberAt(conceivedAt), time: cp.text,
+    dueAt, dueDay: pregnancy.dueDay, dueTime: dueCp.text, status: 'expecting',
+  });
+  mom.needs.libido = 0;
+  mom.mateCooldown = 120;
+  syncRecord(state, mom);
+  const fatherLine = father?.name ? `The father is ${father.name}.` : 'The father is unknown.';
+  const text = `${mom.name} is pregnant! ${fatherLine} A litter is expected on Day ${pregnancy.dueDay} at ${dueCp.text}.`;
+  notifyEvent(state, fx, '💗', text, 'pregnancy', 'soft', { catId: mom.id, fatherId: pregnancy.fatherId, dueDay: pregnancy.dueDay });
+  bubble(mom, '♥', 2);
+  sound(fx, 'purr');
+  return pregnancy;
+}
+
+function advanceGrowthStage(state, cat, stage, fx) {
+  if (!stage || stage === cat.growthStage) return;
+  const cp = clockParts(state.elapsed);
+  cat.growthStage = stage;
+  cat.growthHistory = Array.isArray(cat.growthHistory) ? cat.growthHistory : [];
+  if (!cat.growthHistory.some(e => e.stage === stage)) {
+    cat.growthHistory.push({
+      stage, label: GROWTH_STAGE_LABELS[stage], day: cp.day, time: cp.text, at: state.elapsed,
+    });
+  }
+  if (stage === 'following' || stage === 'independent' || stage === 'adult') {
+    cat.action = 'idle'; cat.actionTimer = rnd(0.3, 1.0); cat.targetId = null; cat.sleepSpotId = null;
+    cat.anim.crouch = 0;
+  }
+  if (stage === 'adult' && (cat.needs.libido || 0) < 10) cat.needs.libido = 10;
+  syncRecord(state, cat);
+  const mom = cat.motherId ? (catById(state, cat.motherId) || state.records?.[cat.motherId]) : null;
+  let text;
+  if (stage === 'following') {
+    text = `${cat.name} reached Day 2 — now walking with short, wobbly steps and following ${mom?.name || 'mom'} around.`;
+  } else if (stage === 'independent') {
+    text = `${cat.name} reached Day 3 — now an independent kitten exploring, playing with siblings and keeping kitten proportions.`;
+  } else {
+    text = `${cat.name} reached Day 4 and has grown into an adult cat with full adult size and behavior!`;
+  }
+  notifyEvent(state, fx, stage === 'adult' ? '🌱' : '🐾', text, 'growth', stage === 'adult' ? 'gold' : 'soft', { catId: cat.id, stage, litterId: cat.litterId || null });
+  if (fx && fx.particles) sparkles(fx, cat.x, cat.y - 10, 4, '#d9ec9b');
+}
+
+function deliverLitter(state, mom, fx) {
+  const preg = mom.pregnancy;
+  if (!preg) return [];
+  const father = preg.fatherId ? (catById(state, preg.fatherId) || state.records?.[preg.fatherId]) : null;
+  return createLitter(state, mom, father || { id: preg.fatherId || 'unknown_father', name: preg.fatherName || 'Unknown father', breed: 'mixed', gen: 0, genome: randomGenome(), relationships: {} }, fx, { pregnancy: preg });
 }
 
 function beginSocial(state, c, other, fx) {
@@ -123,13 +318,10 @@ function resolveHunt(state, c, mouse, fx) {
 }
 
 export function updateCat(state, c, dt, fx) {
-  // age & growth
-  const wasKitten = c.ageDays < 24;
+  // age & growth — all stages run from the internal world clock (ageDays).
   c.ageDays += dt / DAY_SECONDS;
-  if (wasKitten && c.ageDays >= 24) {
-    addLog(state, '🌱', `${c.name} has grown into an adult cat.`);
-    sparkles(fx, c.x, c.y - 10, 5, '#d9ec9b');
-  }
+  const nextStage = growthStageForAge(c.ageDays);
+  if (nextStage !== c.growthStage) advanceGrowthStage(state, c, nextStage, fx);
 
   // timers & animation state
   c.bubbleTimer = Math.max(0, (c.bubbleTimer || 0) - dt);
@@ -137,6 +329,7 @@ export function updateCat(state, c, dt, fx) {
   c.actionTimer = Math.max(0, (c.actionTimer || 0) - dt);
   c.mateCooldown = Math.max(0, (c.mateCooldown || 0) - dt);
   c.huntCooldown = Math.max(0, (c.huntCooldown || 0) - dt);
+  c.nurseCooldown = Math.max(0, (c.nurseCooldown || 0) - dt);
   c.moving = false;
 
   if (c.anim.jumpY > 0 || c.anim.jumpV !== 0) {
@@ -166,8 +359,17 @@ export function updateCat(state, c, dt, fx) {
     n.fatigue = Math.min(100, n.fatigue + dt * (0.12 + p.active * 0.07));
     n.boredom = Math.min(100, n.boredom + dt * ((up.playCrate ? 0.10 : 0.14) + p.curious * 0.06));
     n.loneliness = Math.min(100, n.loneliness + dt * (0.09 + p.social * 0.07));
-    if (c.ageDays >= 24 && c.mateCooldown <= 0) n.libido = Math.min(100, n.libido + dt * 0.11);
+    if (growthStageOf(c) === 'adult' && c.mateCooldown <= 0) n.libido = Math.min(100, n.libido + dt * 0.11);
     else if (c.mateCooldown > 0) n.libido = Math.max(0, n.libido - dt * 0.5);
+  }
+
+  // Gestation advances on the internal clock and is due after one full game day.
+  if (c.pregnancy) {
+    const preg = c.pregnancy;
+    preg.progress = clamp((state.elapsed - preg.conceivedAt) / PREGNANCY_SECONDS, 0, 1);
+    if (preg.progress >= 1 || state.elapsed >= preg.dueAt) {
+      deliverLitter(state, c, fx);
+    }
   }
 
   // mood label (drives tail / ears / face in the renderer)
@@ -563,9 +765,11 @@ export function updateCat(state, c, dt, fx) {
     case 'mating': {
       const partner = catById(state, c.targetId);
       if (c.actionTimer <= 0) {
-        if (c.sex === 'f' && !c.litterDone && partner && state.cats.includes(partner)) {
-          c.litterDone = true;
-          createLitter(state, c, partner, fx);
+        const mother = c.sex === 'f' ? c : (partner && partner.sex === 'f' ? partner : null);
+        const father = c.sex === 'm' ? c : (partner && partner.sex === 'm' ? partner : null);
+        if (mother && father && !mother.litterDone && state.cats.includes(father)) {
+          mother.litterDone = true;
+          startPregnancy(state, mother, father, fx);
         }
         c.mateCooldown = 120; c.needs.libido = 0;
         finishAction(c, 0.9);
@@ -580,6 +784,83 @@ export function updateCat(state, c, dt, fx) {
       c.anim.purr = 1.5; c.anim.tailBoost = 1; c.anim.crouch = 0;
       c.needs.loneliness = Math.max(0, c.needs.loneliness - dt * 10);
       if (chance(dt * 4.2)) heartsBig(fx, (c.x + partner.x) / 2, (c.y + partner.y) / 2 - 10);
+      break;
+    }
+
+    case 'nursery_newborn': {
+      const box = NURSERY_BOX;
+      if (growthStageOf(c) !== 'newborn') { finishAction(c, 0.5); break; }
+      const mom = catById(state, c.motherId);
+      // Day 1 kittens never walk on their own: they stay nestled in the box.
+      c.moving = false;
+      c.x = clamp(c.x + Math.sin(state.elapsed * 1.6 + c.anim.bobPhase) * dt * 1.1,
+        box.x - box.w / 2 + 9, box.x + box.w / 2 - 9);
+      c.y = clamp(c.y + Math.cos(state.elapsed * 1.2 + c.anim.bobPhase) * dt * 0.5,
+        box.y - box.h / 2 + 9, box.y + box.h / 2 - 7);
+      c.anim.crouch = 0.35;
+      c.needs.hunger = Math.min(100, c.needs.hunger + dt * 0.10);
+      c.needs.thirst = Math.min(100, c.needs.thirst + dt * 0.08);
+      c.needs.fatigue = Math.min(100, c.needs.fatigue + dt * 0.08);
+      c.needs.boredom = Math.min(100, c.needs.boredom + dt * 0.04);
+      c.needs.loneliness = mom && mom.action === 'nursing'
+        ? Math.max(0, c.needs.loneliness - dt * 8)
+        : Math.min(100, c.needs.loneliness + dt * 1.1);
+      if (mom && mom.action === 'nursing') {
+        c.needs.hunger = Math.max(0, c.needs.hunger - dt * 9);
+        c.needs.thirst = Math.max(0, c.needs.thirst - dt * 6);
+        c.needs.fatigue = Math.min(100, c.needs.fatigue + dt * 0.6);
+        if (chance(dt * 0.35)) hearts(fx, c.x, c.y - 7, 1, 4);
+      } else if (chance(dt * 0.45)) {
+        bubble(c, 'mew', 1.25);
+      }
+      if (c.actionTimer <= 0) c.actionTimer = rnd(1.2, 2.6);
+      break;
+    }
+
+    case 'go_nurse': {
+      const babies = getNewbornKittens(state, c);
+      if (!babies.length) { c.nurseCooldown = rnd(12, 18); finishAction(c, 0.5); break; }
+      const arrived = moveCat(state, c, c.targetX, c.targetY, dt, 1.05);
+      if (arrived || c.actionTimer <= 0) {
+        c.action = 'nursing';
+        c.actionTimer = rnd(5.5, 7.5);
+        c.targetId = null;
+        c.targetX = NURSING_SPOT.x;
+        c.targetY = NURSING_SPOT.y;
+        c.anim.crouch = 0.85;
+        c.anim.headDip = 0.45;
+        c.moving = false;
+        faceToward(c, NURSERY_BOX.x, NURSERY_BOX.y, 1, 1);
+        bubble(c, '♪', 1.4);
+      }
+      break;
+    }
+
+    case 'nursing': {
+      const babies = getNewbornKittens(state, c);
+      if (!babies.length) { c.nurseCooldown = rnd(12, 18); finishAction(c, 0.5); break; }
+      c.moving = false;
+      c.anim.crouch = 0.85;
+      c.anim.headDip = 0.36 + 0.10 * Math.sin(state.elapsed * 4 + c.anim.bobPhase);
+      faceToward(c, NURSERY_BOX.x, NURSERY_BOX.y, dt, 3);
+      c.needs.fatigue = Math.min(100, c.needs.fatigue + dt * 0.7);
+      c.needs.hunger = Math.min(100, c.needs.hunger + dt * 0.25);
+      c.needs.loneliness = Math.max(0, c.needs.loneliness - dt * 3);
+      c.needs.libido = 0;
+      for (const k of babies) {
+        k.needs.hunger = Math.max(0, k.needs.hunger - dt * 9);
+        k.needs.thirst = Math.max(0, k.needs.thirst - dt * 6);
+        k.needs.loneliness = Math.max(0, k.needs.loneliness - dt * 8);
+        k.needs.fatigue = Math.min(100, k.needs.fatigue + dt * 1.0);
+        if (chance(dt * 0.5)) hearts(fx, k.x, k.y - 7, 1, 4);
+      }
+      if (chance(dt * 1.4)) hearts(fx, c.x, c.y - 10, 1, 7);
+      if (chance(dt * 1.1) && babies.length) bubble(pick(babies), '♪', 1.2);
+      if (c.actionTimer <= 0) {
+        c.nurseCooldown = rnd(18, 30);
+        bubble(c, '…', 1.2);
+        finishAction(c, 0.7);
+      }
       break;
     }
 

@@ -7,11 +7,39 @@ export const VIEW_W = 640;
 export const VIEW_H = 400;
 export const MAX_CATS = 14;
 export const MAX_LOG = 30;
-export const DAY_SECONDS = 18;      // 1 simulated cat-day = 18 seconds (kittens mature in ~7 min)
-export const WORLD_DAY_SECONDS = 240; // world day rollover (4 min)
+// One consistent in-game day: the clock rollover, cat ages, pregnancy and
+// every kitten growth stage all advance from this single simulation period.
+export const DAY_SECONDS = 120;     // 1 in-game day = 2 simulated minutes
+export const WORLD_DAY_SECONDS = DAY_SECONDS;
 export const SAVE_KEY = 'cat-world-save-v1';
 
+export const PREGNANCY_DAYS = 1;
+export const PREGNANCY_SECONDS = PREGNANCY_DAYS * DAY_SECONDS;
+export const KITTEN_ADULT_DAYS = 3; // Day 4 starts after three full in-game days
+export const LITTER_MIN = 1;
+export const LITTER_MAX = 9;
+
+export const GROWTH_STAGE_IDS = ['newborn', 'following', 'independent', 'adult'];
+export const GROWTH_STAGE_LABELS = {
+  newborn: 'Day 1 · Newborn',
+  following: 'Day 2 · Following mother',
+  independent: 'Day 3 · Independent kitten',
+  adult: 'Day 4 · Adult cat',
+};
+export const GROWTH_STAGE_SHORT = {
+  newborn: 'newborn', following: 'following mom', independent: 'independent kitten', adult: 'adult',
+};
+
 export const ALLEY = { x1: 30, y1: 118, x2: 610, y2: 384 };
+
+// Cardboard nursery box used by every newborn litter in the alley.
+export const NURSERY_BOX = { id: 'nursery-box', name: 'kitten box', x: 292, y: 172, w: 58, h: 34 };
+export const NURSING_SPOT = { x: NURSERY_BOX.x + 44, y: NURSERY_BOX.y + 9 };
+export const FOSTER_CAREGIVERS = ['Nora', 'Elias', 'Maren', 'Jonah', 'Juniper', 'Wren', 'Tessa'];
+export const FOSTER_HOMES = [
+  'Willow Lane foster home', 'Harbor Paws foster home', 'Sunny Windows foster home',
+  'Clover Street foster home', 'Gentle Whiskers foster home',
+];
 
 export const ENTRANCES = [
   { id: 'west', name: 'west gate', x: 16, y: 286, inside: { x: 76, y: 286 }, exit: { x: 4, y: 286 } },
@@ -233,9 +261,15 @@ export const UPGRADES = {
   fountain: { id: 'fountain', name: 'Water fountain', icon: '⛲', price: 18, desc: 'A little fountain keeps the water bowl slowly refilling on its own.' },
 };
 
+export function dayNumberAt(elapsed) {
+  return 1 + Math.floor(Math.max(0, elapsed) / DAY_SECONDS);
+}
+
 export function clockParts(elapsed) {
-  const day = 1 + Math.floor(elapsed / WORLD_DAY_SECONDS);
-  const minutes = (18 * 60 + Math.floor((elapsed % WORLD_DAY_SECONDS) * 3)) % 1440;
+  const safe = Math.max(0, elapsed);
+  const day = dayNumberAt(safe);
+  const frac = (safe % DAY_SECONDS) / DAY_SECONDS;
+  const minutes = (18 * 60 + Math.floor(frac * 1440)) % 1440;
   const hh = String(Math.floor(minutes / 60)).padStart(2, '0');
   const mm = String(minutes % 60).padStart(2, '0');
   const hour = Math.floor(minutes / 60);
@@ -243,13 +277,34 @@ export function clockParts(elapsed) {
   return { day, hh, mm, phase, text: `${hh}:${mm}` };
 }
 
+export function stageIndexForAge(ageDays) {
+  if (!Number.isFinite(ageDays) || ageDays < 0) return 0;
+  if (ageDays < 1) return 0;
+  if (ageDays < 2) return 1;
+  if (ageDays < 3) return 2;
+  return 3;
+}
+export function growthStageForAge(ageDays) {
+  return GROWTH_STAGE_IDS[stageIndexForAge(ageDays)];
+}
+export function growthStageOf(cat) {
+  if (cat?.growthStage && GROWTH_STAGE_IDS.includes(cat.growthStage)) return cat.growthStage;
+  return growthStageForAge(cat?.ageDays ?? 99);
+}
+export function isKittenStage(cat) {
+  return growthStageOf(cat) !== 'adult';
+}
+
 export function ageLabel(ageDays) {
-  if (ageDays < 1) return 'newborn';
-  if (ageDays < 24) return Math.floor(ageDays) + 'd';
+  if (!Number.isFinite(ageDays) || ageDays < 0) return 'newborn';
+  if (ageDays < 0.5) return 'newborn';
+  if (ageDays < 1) return 'day-old kitten';
+  if (ageDays < 3) return `${Math.floor(ageDays) + 1}-day kitten`;
+  if (ageDays < 30) return Math.floor(ageDays) + 'd';
   if (ageDays < 365) return Math.floor(ageDays / 30) + 'mo';
   return (ageDays / 365).toFixed(1) + 'y';
 }
 
 export function ageGroup(cat) {
-  return cat.ageDays < 24 ? 'kitten' : 'adult';
+  return growthStageOf(cat) === 'adult' ? 'adult' : 'kitten';
 }

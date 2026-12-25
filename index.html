@@ -20,6 +20,7 @@
     </div>
     <div class="top-right">
       <div class="weather"><span>🌙</span><b id="clockLabel">Evening · Day 1</b><span class="weather-extra" id="clockTime">18:00</span></div>
+      <button class="icon-btn notices-btn" id="noticesBtn" title="Notification history" aria-label="Notification history">🔔<span class="notices-badge hidden" id="noticesBadge">0</span></button>
       <button class="icon-btn" id="soundBtn" title="Toggle sound" aria-label="Toggle sound">♪</button>
     </div>
   </header>
@@ -42,10 +43,11 @@
         <canvas id="world" width="640" height="400" aria-label="Pixel art alley with autonomous cats"></canvas>
         <div class="hud-top">
           <span class="hud-chip" id="hudClock">🌙 Day 1 · 18:00</span>
+          <span class="hud-chip arrival hidden" id="hudArrival">⏳ Arrival waiting</span>
           <span class="hud-chip alert hidden" id="hudDonation">🎁 Donation waiting</span>
           <span class="hud-chip visitor hidden" id="hudVisitor">👤 Visitor looking…</span>
         </div>
-        <div class="canvas-hint"><b>CLICK A CAT</b> to inspect · click bowls to refill · collect donations</div>
+        <div class="canvas-hint"><b>CLICK A CAT</b> to inspect · waiting arrivals need your decision · bowls refill · collect donations</div>
       </div>
 
       <div class="world-footer">
@@ -83,11 +85,17 @@
         <button class="tool wide" id="shopBtn">🛠 Alley improvements</button>
       </section>
 
+      <section class="side-card arrivals-card hidden" id="arrivalsCard">
+        <div class="side-heading"><h3>Arrivals · waiting</h3><span class="count-pill alert" id="pendingCount">0</span></div>
+        <div class="arrivals-list" id="pendingArrivals"></div>
+      </section>
+
       <section class="side-card roster-card">
         <div class="side-heading"><h3>Residents &amp; Records</h3><span class="count-pill" id="rosterCount">1</span></div>
         <div class="tabs" id="rosterTabs">
           <button class="tab active" data-tab="residents">Residents</button>
-          <button class="tab" data-tab="adopted">Adoption history</button>
+          <button class="tab" data-tab="adopted">Adopted</button>
+          <button class="tab" data-tab="foster">Foster</button>
           <button class="tab" data-tab="all">All records</button>
         </div>
         <div class="roster" id="roster"></div>
@@ -100,7 +108,7 @@
       </section>
 
       <section class="side-card notice-card">
-        <div class="notice"><span>🌿</span><div><b>A world that lives on its own</b><br>Every cat eats, explores, hunts, sleeps and makes friends while you watch over the alley.</div></div>
+        <div class="notice"><span>🌿</span><div><b>A world that lives on its own</b><br>Every cat eats, explores, hunts, sleeps and makes friends while you watch over the alley. Arrivals, births and growth stages are saved in your 🔔 notifications.</div></div>
       </section>
     </aside>
   </main>

@@ -3,7 +3,7 @@
 // Pixel-art procedural cat sprites: oval body, integrated head,
 // independent animated tail & ears, moods, coats and genetics.
 // ============================================================
-import { BREEDS, clamp, hashStr } from './config.js';
+import { BREEDS, clamp, hashStr, growthStageOf } from './config.js';
 
 const _flip = new WeakMap();
 
@@ -36,7 +36,14 @@ function ellipse(ctx, cx, cy, rx, ry, color) {
 
 export function catScale(cat) {
   const breedSize = BREEDS[cat.breed]?.size || 1;
-  const ageScale = cat.ageDays < 24 ? 0.56 + clamp(cat.ageDays / 24, 0, 1) * 0.24 : 1;
+  const stage = growthStageOf(cat);
+  const age = cat.ageDays || 0;
+  // Four readable growth stages: tiny day-1 newborn, wobbly day-2 kitten,
+  // day-3 kitten proportions, then full adult size from day 4 onward.
+  let ageScale = 1;
+  if (stage === 'newborn') ageScale = 0.40 + clamp(age, 0, 1) * 0.06;
+  else if (stage === 'following') ageScale = 0.54 + clamp(age - 1, 0, 1) * 0.08;
+  else if (stage === 'independent') ageScale = 0.70 + clamp(age - 2, 0, 1) * 0.10;
   return ageScale * (0.84 + breedSize * 0.42);
 }
 
@@ -197,8 +204,9 @@ function drawEyes(ctx, cat, col, p, cx, cy) {
   let mode = 'open';
   const seed = (hashStr(cat.id) % 997) / 997;
   const blinking = !sleeping && ((p.t * 0.55 + seed * 4.2) % 3.9) < 0.12;
-  if (sleeping) mode = 'closed';
-  else if (cat.action === 'groom') mode = 'happy';
+  const stage = growthStageOf(cat);
+  if (sleeping || stage === 'newborn') mode = 'closed';
+  else if (cat.action === 'groom' || cat.action === 'nursing') mode = 'happy';
   else if (mood === 'affectionate' && (cat.anim.purr > 0 || cat.action === 'pet' || cat.action === 'social' || cat.action === 'adopt_follow' || cat.action === 'mating')) mode = 'happy';
   else if (mood === 'surprised' || cat.anim.shock > 0.05) mode = 'wide';
   else if (mood === 'hunting' || (p.crouch > 0.45 && cat.action !== 'sleep')) mode = 'focus';
@@ -243,6 +251,7 @@ export function drawCat(ctx, cat, t, opts = {}) {
   if (!ph) return;
   const col = catColors(cat);
   const scale = catScale(cat);
+  const stage = growthStageOf(cat);
   const phase = cat.anim.bobPhase || 0;
   const mood = cat.mood || 'calm';
   const sleeping = cat.action === 'sleep';
@@ -273,11 +282,16 @@ export function drawCat(ctx, cat, t, opts = {}) {
   const chase = cat.action === 'play_chase' || cat.action === 'flee' || cat.action === 'hunt_pounce';
   const bounce = cat.moving ? Math.abs(Math.sin(cat.walkPhase * 2)) * (chase ? 2.8 : 1.9) * scale : 0;
   const breathe = Math.sin(t * (sleeping ? 2 : 3.1) + phase) * (sleeping ? 0.45 : 0.3) * scale;
-  const rx = (12.6 - crouch * 1.1 + (sleeping ? 1.2 : 0)) * scale * (1 + breathe * 0.012);
-  const ry = (8.3 - crouch * 1.15 - (sleeping ? 1.4 : 0)) * scale * (1 + breathe * 0.02);
+  const preg = cat.pregnancy ? clamp(cat.pregnancy.progress || 0, 0, 1) : 0;
+  const rx0 = (12.6 - crouch * 1.1 + (sleeping ? 1.2 : 0)) * scale * (1 + breathe * 0.012);
+  const ry0 = (8.3 - crouch * 1.15 - (sleeping ? 1.4 : 0)) * scale * (1 + breathe * 0.02);
+  // Pregnant mothers show a belly that grows gradually over the day.
+  const rx = rx0 * (1 + preg * 0.14);
+  const ry = ry0 * (1 + preg * 0.34);
   const bodyCY = -ry - 2.6 + crouch * 2.4 + (sleeping ? 1.6 : 0) - bounce * 0.35;
 
-  const headR = (7.2 + (cat.ageDays < 24 ? 0.8 : 0)) * scale;
+  const kittenHead = stage === 'newborn' ? 2.2 : stage === 'following' ? 1.8 : stage === 'independent' ? 1.2 : 0;
+  const headR = (7.2 + kittenHead) * scale;
   let headX = rx * 0.58 + headR * 0.24;
   let headY = bodyCY - ry * 0.58 - headR * 0.38 - bounce * 0.4;
   // head bob & head movements
@@ -347,6 +361,12 @@ export function drawCat(ctx, cat, t, opts = {}) {
     ellipse(ctx, rx * 0.5, bodyCY + ry * 0.35, rx * 0.28, ry * 0.4, col.belly);
   } else {
     ellipse(ctx, rx * 0.32, bodyCY + ry * 0.42, rx * 0.55, ry * 0.38, col.belly);
+  }
+  if (preg > 0.08) {
+    ctx.save();
+    ctx.globalAlpha = 0.55;
+    ellipse(ctx, rx * 0.22, bodyCY + ry * 0.32, rx * (0.30 + preg * 0.24), ry * (0.32 + preg * 0.22), col.belly);
+    ctx.restore();
   }
   // shading: underside + top highlight
   ctx.save();
@@ -439,7 +459,7 @@ export function drawCat(ctx, cat, t, opts = {}) {
   const noseX = headX + headR * 0.6, noseY = headY + headR * 0.2;
   R(ctx, noseX, noseY, 2, 2, col.nose);
   R(ctx, noseX + 0.5, noseY + 2, 1, 2, mix(col.dark, '#000000', 0.25));
-  if (cat.bubble === 'mew' || (cat.ageDays < 24 && !sleeping)) {
+  if (cat.bubble === 'mew' || (stage !== 'adult' && !sleeping)) {
     R(ctx, noseX - 1, noseY + 2, 2, 2, mix(col.dark, '#442222', 0.4));
   }
   // whiskers (subtle)

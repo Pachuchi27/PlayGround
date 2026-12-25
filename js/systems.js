@@ -5,13 +5,17 @@
 import {
   ALLEY, BOWLS, BURROWS, LANDMARKS, DONATION_SPOTS, ENTRANCES, MAX_CATS, UPGRADES,
   BREEDS, PURE_BREED_IDS, ORIGINS, WORLD_DAY_SECONDS, VIEW_W, VIEW_H,
-  clamp, rnd, rndInt, pick, chance, weighted, lerpAngle, uid, ageGroup,
+  FOSTER_CAREGIVERS, FOSTER_HOMES, SKIN_TONES, HAIR_COLORS, SHIRT_COLORS, PANTS_COLORS,
+  clamp, rnd, rndInt, pick, chance, weighted, lerpAngle, uid, ageGroup, ageLabel,
+  clockParts, dayNumberAt, growthStageOf,
 } from './config.js';
 import { randomGenome, breedGenome } from './genetics.js';
 import {
   catById, addCat, addLog, uniqueCatName, makeCat, syncRecord,
+  createRecordFromCat, archiveFoster, describeCondition, addNotification, notifyEvent,
+  hasNewbornKittens, isPregnant, getNewbornKittens,
 } from './state.js';
-import { bubble, note, sound, floatText, droplets, crumbs, sparkles } from './fx.js';
+import { bubble, note, sound, floatText, droplets, crumbs, sparkles, hearts } from './fx.js';
 import { updateCat } from './cat-actions.js';
 import { changeAffinity, triggerNearbySurprise } from './cat-core.js';
 import { updateVisitors } from './visitors.js';
@@ -102,6 +106,7 @@ function spawnDonation(state, fx) {
     ? `A food donation appeared near the ${place} — click it to collect!`
     : `A money donation appeared near the ${place} — click it to collect!`;
   addLog(state, type === 'food' ? '🥫' : '💵', text);
+  addNotification(state, type === 'food' ? '🥫' : '💵', text, 'donation');
   note(fx, text, 'gold');
   sound(fx, 'donation');
   return d;
@@ -124,13 +129,17 @@ export function collectDonation(state, id, fx) {
   if (d.type === 'food') {
     state.resources.foodBags += d.amount;
     floatText(fx, d.x, d.y - 14, `+${d.amount} food bag`, '#f3d18d');
-    note(fx, `Collected ${d.amount} food bag${d.amount > 1 ? 's' : ''}! Refill the food bowl when you're ready.`, 'gold');
+    const text = `Collected ${d.amount} food bag${d.amount > 1 ? 's' : ''}! Refill the food bowl when you're ready.`;
+    note(fx, text, 'gold');
     addLog(state, '🥫', `You collected ${d.amount} food bag${d.amount > 1 ? 's' : ''} from a donation.`);
+    addNotification(state, '🥫', text, 'donation');
   } else {
     state.resources.money += d.amount;
     floatText(fx, d.x, d.y - 14, `+$${d.amount}`, '#d9ec9b');
-    note(fx, `Collected $${d.amount} for alley improvements!`, 'gold');
+    const text = `Collected $${d.amount} for alley improvements!`;
+    note(fx, text, 'gold');
     addLog(state, '💵', `You collected a $${d.amount} donation for the alley.`);
+    addNotification(state, '💵', text, 'donation');
   }
   sparkles(fx, d.x, d.y - 6, 5, d.type === 'food' ? '#f3d18d' : '#d9ec9b');
   sound(fx, 'pickup');
@@ -174,7 +183,7 @@ export function buyUpgrade(state, id, fx) {
   return true;
 }
 
-// ---------------- spontaneous arrivals ----------------
+// ---------------- spontaneous arrivals & player decisions ----------------
 function arrivalOrigin(forceKitten, forceAdult) {
   if (forceKitten) return ORIGINS.find(o => o.id === 'kitten');
   if (forceAdult) {
@@ -202,9 +211,9 @@ function makeArrivalCat(state, entrance, opts = {}) {
   if (!breed) breed = origin.id === 'purebred' || chance(0.27) ? pick(PURE_BREED_IDS) : 'mixed';
   const genome = breed === 'mixed' ? randomGenome() : breedGenome(breed);
   let ageDays;
-  if (opts.forceKitten || origin.id === 'kitten') ageDays = rnd(3, 17);
+  if (opts.forceKitten || origin.id === 'kitten') ageDays = rnd(1.05, 2.65);
   else if (opts.forceAdult) ageDays = rnd(35, 680);
-  else ageDays = chance(0.16) ? rnd(7, 22) : rnd(28, 760);
+  else ageDays = chance(0.14) ? rnd(1.05, 2.65) : rnd(28, 760);
   const sex = opts.sex || (chance(0.5) ? 'f' : 'm');
   const cat = makeCat({
     name: uniqueCatName(state), sex, breed, genome, gen: opts.gen ?? 0, ageDays,
@@ -220,7 +229,7 @@ function makeArrivalCat(state, entrance, opts = {}) {
   cat.needs = {
     hunger: origin.id === 'hungry' ? rnd(68, 86) : rnd(26, 55),
     thirst: rnd(24, 58), fatigue: rnd(14, 46), boredom: rnd(28, 60),
-    loneliness: rnd(28, 56), libido: ageDays >= 24 ? rnd(12, 38) : 0,
+    loneliness: rnd(28, 56), libido: ageDays >= 3 ? rnd(12, 38) : 0,
   };
   cat.arrivalExplore = true;
   return { cat, origin, breed };
@@ -233,15 +242,42 @@ function fillOriginText(template, cat, entrance, breed) {
     .replace('{breed}', BREEDS[breed]?.name || cat.breedName);
 }
 
+function makePending(state, cat, origin, entrance, breach, groupId, fx) {
+  const originText = fillOriginText(origin.text, cat, entrance, breach);
+  const condition = describeCondition(cat, origin.id);
+  const pending = {
+    id: uid('pending'),
+    catId: cat.id,
+    cat,
+    originId: origin.id,
+    originLabel: origin.label,
+    originText,
+    entranceId: entrance.id,
+    condition,
+    queuedAt: state.elapsed,
+    groupId: groupId || null,
+  };
+  state.pendingArrivals.push(pending);
+  const age = cat.ageDays < 3 ? ageLabel(cat.ageDays) : Math.floor(cat.ageDays) + ' days';
+  const text = `${cat.name}, a ${cat.sex === 'f' ? 'female' : 'male'} ${cat.breedName} (${age} old), arrived through the ${entrance.name}. Accept them into the alley or send them to foster care.`;
+  addNotification(state, '🐾', text, 'arrival', {
+    pendingId: pending.id, catId: cat.id, tone: 'gold',
+  });
+  note(fx, `${cat.name} arrived and is waiting for your decision.`, 'gold');
+  return pending;
+}
+
 export function spawnArrivalGroup(state, fx) {
-  if (state.cats.length >= MAX_CATS) return [];
+  const occupied = state.cats.length + state.pendingArrivals.length;
+  if (occupied >= MAX_CATS) return [];
   const entrance = pick(ENTRANCES);
-  const room = MAX_CATS - state.cats.length;
+  const room = MAX_CATS - occupied;
   const pair = room >= 2 && chance(0.3);
-  const cats = [];
+  const pending = [];
 
   if (pair && chance(0.45)) {
     // mother + kitten
+    const groupId = uid('group');
     const momInfo = makeArrivalCat(state, entrance, { forceAdult: true, sex: 'f', origin: originForMother() });
     const kidInfo = makeArrivalCat(state, entrance, { forceKitten: true, gen: 1 });
     const mom = momInfo.cat, kid = kidInfo.cat;
@@ -249,14 +285,11 @@ export function spawnArrivalGroup(state, fx) {
     kid.x = clamp(mom.x + 11, 10, 630); kid.y = clamp(mom.y + 7, 110, 395);
     kid.targetX = clamp(entrance.inside.x + rnd(2, 28), ALLEY.x1 + 16, ALLEY.x2 - 16);
     kid.targetY = clamp(entrance.inside.y + rnd(-4, 22), ALLEY.y1 + 12, ALLEY.y2 - 12);
-    addCat(state, mom);
-    addCat(state, kid);
     mom.relationships[kid.id] = 65; kid.relationships[mom.id] = 72;
     mom.childrenIds = [kid.id];
-    syncRecord(state, mom); syncRecord(state, kid);
-    cats.push(mom, kid);
-    addLog(state, '🐾', `A mother cat, ${mom.name}, and her kitten ${kid.name} arrived through the ${entrance.name}.`);
-    note(fx, `A mother and kitten arrived from the ${entrance.name}!`, 'soft');
+    pending.push(makePending(state, mom, momInfo.origin, entrance, momInfo.breed, groupId, fx));
+    pending.push(makePending(state, kid, kidInfo.origin, entrance, kidInfo.breed, groupId, fx));
+    addLog(state, '🐾', `A mother cat, ${mom.name}, and her kitten ${kid.name} arrived through the ${entrance.name}. A decision is waiting.`);
   } else if (pair) {
     // two siblings
     const groupId = uid('sib');
@@ -268,22 +301,20 @@ export function spawnArrivalGroup(state, fx) {
     b.targetX = clamp(a.targetX + 22, ALLEY.x1 + 16, ALLEY.x2 - 16);
     b.targetY = clamp(a.targetY + 18, ALLEY.y1 + 12, ALLEY.y2 - 12);
     a.siblingsIds = [b.id]; b.siblingsIds = [a.id];
-    addCat(state, a); addCat(state, b);
+    a.litterId = groupId; b.litterId = groupId;
+    a.litterSize = 2; b.litterSize = 2;
     a.relationships[b.id] = 30; b.relationships[a.id] = 30;
-    syncRecord(state, a); syncRecord(state, b);
-    cats.push(a, b);
-    addLog(state, '🐾', `Two siblings, ${a.name} and ${b.name}, arrived together through the ${entrance.name}.`);
-    note(fx, `Two siblings, ${a.name} and ${b.name}, arrived from the ${entrance.name}!`, 'soft');
+    pending.push(makePending(state, a, aInfo.origin, entrance, aInfo.breed, groupId, fx));
+    pending.push(makePending(state, b, bInfo.origin, entrance, bInfo.breed, groupId, fx));
+    addLog(state, '🐾', `Two siblings, ${a.name} and ${b.name}, arrived together through the ${entrance.name}. A decision is waiting for each.`);
   } else {
     const info = makeArrivalCat(state, entrance, {});
     const cat = info.cat;
-    addCat(state, cat);
-    cats.push(cat);
+    pending.push(makePending(state, cat, info.origin, entrance, info.breed, null, fx));
     addLog(state, info.origin.icon, fillOriginText(info.origin.text, cat, entrance, info.breed));
-    note(fx, `${cat.name} (${cat.breedName}) arrived through the ${entrance.name}!`, 'soft');
   }
   sound(fx, 'arrival');
-  return cats;
+  return pending.map(p => p.cat);
 }
 
 function originForMother() {
@@ -292,10 +323,172 @@ function originForMother() {
 
 function updateArrivals(state, dt, fx) {
   if (state.elapsed >= state.nextArrivalAt) {
-    if (state.cats.length < MAX_CATS) spawnArrivalGroup(state, fx);
-    if (state.cats.length >= MAX_CATS) state.nextArrivalAt = state.elapsed + rnd(28, 44);
-    else if (state.cats.length >= 9) state.nextArrivalAt = state.elapsed + rnd(54, 88);
+    const occupied = state.cats.length + state.pendingArrivals.length;
+    if (occupied < MAX_CATS) spawnArrivalGroup(state, fx);
+    const after = state.cats.length + state.pendingArrivals.length;
+    if (after >= MAX_CATS) state.nextArrivalAt = state.elapsed + rnd(28, 44);
+    else if (state.pendingArrivals.length >= 2 || after >= 9) state.nextArrivalAt = state.elapsed + rnd(54, 88);
     else state.nextArrivalAt = state.elapsed + rnd(32, 52);
+  }
+}
+
+export function acceptPendingArrival(state, pendingId, fx) {
+  const idx = state.pendingArrivals.findIndex(p => p.id === pendingId || p.catId === pendingId);
+  if (idx < 0) return false;
+  if (state.cats.length >= MAX_CATS) {
+    note(fx, 'The alley is full right now — send this arrival to foster care or wait for a space.', 'soft');
+    return false;
+  }
+  const [p] = state.pendingArrivals.splice(idx, 1);
+  const cat = p.cat;
+  const entrance = ENTRANCES.find(e => e.id === p.entranceId) || ENTRANCES[0];
+  cat.action = 'arrival';
+  cat.actionTimer = 8;
+  cat.arrivalExplore = true;
+  cat.sleepSpotId = null;
+  cat.x = entrance.x + rnd(-5, 5);
+  cat.y = entrance.y + rnd(-5, 5);
+  cat.targetX = clamp(entrance.inside.x + rnd(-28, 28), ALLEY.x1 + 16, ALLEY.x2 - 16);
+  cat.targetY = clamp(entrance.inside.y + rnd(-20, 20), ALLEY.y1 + 12, ALLEY.y2 - 12);
+  cat.facing = Math.atan2(entrance.inside.y - cat.y, entrance.inside.x - cat.x);
+  cat.origin = p.originId || cat.origin;
+  cat.arrivedAtDay = state.day;
+  addCat(state, cat);
+  const rec = syncRecord(state, cat);
+  const cp = clockParts(state.elapsed);
+  rec.arrivalDecision = 'accepted';
+  rec.arrivalDecisionDay = state.day;
+  rec.condition = p.condition;
+  rec.originText = p.originText;
+  rec.arrivalHistory = Array.isArray(rec.arrivalHistory) ? rec.arrivalHistory : [];
+  rec.arrivalHistory.push({
+    type: 'accepted', day: cp.day, time: cp.text, at: state.elapsed,
+    origin: cat.origin, entrance: entrance.name,
+    text: `Arrived through the ${entrance.name}. Accepted into the alley by the player.`,
+  });
+  notifyEvent(state, fx, '✅', `${cat.name} was accepted into the alley and is now exploring. Welcome, ${cat.name}!`, 'arrival-decision', 'gold', { catId: cat.id });
+  sound(fx, 'meow');
+  return true;
+}
+
+function makeCaregiver(name, cat) {
+  const dir = chance(0.5) ? 1 : -1;
+  return {
+    id: uid('caregiver'),
+    name,
+    familyName: '',
+    personality: { id: 'gentle', label: 'Foster caregiver', icon: '🤝', blurb: 'A patient foster caregiver.' },
+    appearance: {
+      skin: pick(SKIN_TONES), hair: pick(HAIR_COLORS), shirt: pick(SHIRT_COLORS),
+      pants: pick(PANTS_COLORS), hairStyle: pick(['short', 'bob', 'long', 'bun', 'cap']),
+      accessory: pick(['none', 'scarf', 'glasses', 'bag', 'hat']),
+    },
+    x: clamp(cat.x + dir * 18, 28, 612),
+    y: cat.y + 2,
+    facing: dir > 0 ? Math.PI : 0,
+    dir,
+    state: 'greet',
+    timer: 1.6,
+    walkPhase: rnd(0, 6),
+    moving: false,
+    crouch: 0,
+    bubble: null,
+    bubbleTimer: 0,
+  };
+}
+
+export function fosterPendingArrival(state, pendingId, fx) {
+  const idx = state.pendingArrivals.findIndex(p => p.id === pendingId || p.catId === pendingId);
+  if (idx < 0) return false;
+  const [p] = state.pendingArrivals.splice(idx, 1);
+  const cat = p.cat;
+  const entrance = ENTRANCES.find(e => e.id === p.entranceId) || ENTRANCES[0];
+  const home = pick(FOSTER_HOMES);
+  const caregiverName = pick(FOSTER_CAREGIVERS);
+  const reason = 'Temporary foster care arranged after arriving in the alley; all needs will be looked after.';
+  const { record, entry } = archiveFoster(state, cat, {
+    home, caregiver: caregiverName, condition: p.condition, reason, entryOrigin: 'arrival decision',
+  });
+  record.arrivalDecision = 'foster';
+  record.arrivalDecisionDay = state.day;
+  record.originText = p.originText;
+  record.condition = p.condition;
+  // Small departure sequence with a caregiver leading the cat out.
+  const caregiver = makeCaregiver(caregiverName, cat);
+  const exit = entrance.id === 'west' ? { x: -30, y: 286 }
+    : entrance.id === 'east' ? { x: VIEW_W + 30, y: 232 }
+      : { x: 432, y: VIEW_H + 30 };
+  const trip = {
+    id: uid('fostertrip'),
+    cat: { ...cat, anim: { ...cat.anim }, needs: { ...cat.needs }, relationships: undefined, bubble: '♥', bubbleTimer: 2.4, action: 'adopt_follow' },
+    caregiver,
+    home,
+    entranceId: entrance.id,
+    exit,
+    stage: 'greet',
+    timer: 1.5,
+  };
+  if (!Array.isArray(state.fosterTrips)) state.fosterTrips = [];
+  state.fosterTrips.push(trip);
+  const text = `${cat.name} is on the way to foster care with ${caregiverName} at the ${home}. They will be kept safe, warm and cared for.`;
+  notifyEvent(state, fx, '🤝', text, 'foster', 'soft', { catId: cat.id, fosterEntryId: entry.id });
+  hearts(fx, cat.x, cat.y - 12, 4, 12);
+  sound(fx, 'purr');
+  return true;
+}
+
+export function updateFosterTrips(state, dt, fx) {
+  if (!Array.isArray(state.fosterTrips) || !state.fosterTrips.length) return;
+  for (const trip of [...state.fosterTrips]) {
+    const cg = trip.caregiver, cat = trip.cat;
+    if (trip.stage === 'greet') {
+      trip.timer -= dt;
+      cg.crouch = 1; cg.state = 'pet'; cg.moving = false;
+      cg.dir = cat.x < cg.x ? -1 : 1;
+      cg.facing = cg.dir < 0 ? Math.PI : 0;
+      cat.moving = false;
+      cat.action = 'pet';
+      cat.facing = cat.x < cg.x ? 0 : Math.PI;
+      const dx = cg.x - cat.x, len = Math.abs(dx);
+      if (len > 22) cg.x += Math.sign(dx) * Math.min(len - 22, 42 * dt);
+      if (chance(dt * 2.4)) hearts(fx, (cg.x + cat.x) / 2, Math.min(cg.y, cat.y) - 16, 1, 7);
+      if (trip.timer <= 0) {
+        trip.stage = 'leave';
+        cg.crouch = 0; cg.state = 'leave'; cg.moving = true;
+        cat.action = 'adopt_follow';
+        cat.moving = true;
+        addLog(state, '🚶', `${cg.name} is leading ${cat.name} safely to the ${trip.home}.`);
+      }
+      continue;
+    }
+    // Leaving the alley together toward the entrance.
+    const dx = trip.exit.x - cg.x, dy = trip.exit.y - cg.y;
+    const len = Math.hypot(dx, dy);
+    cg.moving = true;
+    if (len > 1) {
+      const step = Math.min(len, 58 * dt);
+      cg.x += (dx / len) * step; cg.y += (dy / len) * step;
+      if (Math.abs(dx) > 0.5) cg.dir = dx < 0 ? -1 : 1;
+      cg.facing = Math.atan2(dy, dx);
+      cg.walkPhase += dt * 8.5;
+    }
+    const tx = cg.x - cg.dir * 20, ty = cg.y + 6;
+    const cdx = tx - cat.x, cdy = ty - cat.y, clen = Math.hypot(cdx, cdy);
+    if (clen > 1.5) {
+      const step = Math.min(clen, 88 * dt);
+      cat.x += (cdx / clen) * step; cat.y += (cdy / clen) * step;
+      cat.facing = Math.atan2(cdy, cdx);
+      cat.walkPhase += dt * 10;
+      cat.moving = true;
+    } else {
+      cat.moving = false;
+    }
+    if (cat.bubbleTimer > 0) cat.bubbleTimer -= dt; else cat.bubble = null;
+    const offscreen = cg.x < -28 || cg.x > VIEW_W + 28 || cg.y > VIEW_H + 28 || cg.y < -28;
+    if (offscreen) {
+      state.fosterTrips = state.fosterTrips.filter(t => t !== trip);
+      addNotification(state, '🏠', `${cat.name} arrived safely at the ${trip.home} with ${cg.name}. Their identity, family tree and history are preserved.`, 'foster', { catId: cat.id });
+    }
   }
 }
 
@@ -335,11 +528,13 @@ function compatibility(state, a, b) {
 
 function tryReproduction(state, female, fx) {
   if (state.cats.length >= MAX_CATS) return false;
-  if (['sleep', 'go_sleep', 'eat', 'drink', 'fight', 'reconcile', 'pet', 'adopt_wait', 'adopt_follow', 'mating', 'mate_approach', 'arrival'].includes(female.action)) return false;
+  if (female.pregnancy || isPregnant(female) || hasNewbornKittens(state, female)) return false;
+  if (growthStageOf(female) !== 'adult') return false;
+  if (['sleep', 'go_sleep', 'eat', 'drink', 'fight', 'reconcile', 'pet', 'adopt_wait', 'adopt_follow', 'mating', 'mate_approach', 'arrival', 'go_nurse', 'nursing'].includes(female.action)) return false;
   const candidates = state.cats.filter(m =>
-    m !== female && m.sex === 'm' && m.ageDays >= 24 && m.mateCooldown <= 0
+    m !== female && m.sex === 'm' && growthStageOf(m) === 'adult' && m.mateCooldown <= 0
     && m.needs.libido >= 40
-    && !['sleep', 'go_sleep', 'eat', 'drink', 'fight', 'reconcile', 'pet', 'adopt_wait', 'adopt_follow', 'mating', 'mate_approach', 'arrival'].includes(m.action)
+    && !['sleep', 'go_sleep', 'eat', 'drink', 'fight', 'reconcile', 'pet', 'adopt_wait', 'adopt_follow', 'mating', 'mate_approach', 'arrival', 'go_nurse', 'nursing'].includes(m.action)
     && !isHunting(m));
   if (!candidates.length) return false;
   let best = null, bestCompat = null, bestScore = -1;
@@ -363,7 +558,8 @@ const isHunting = c => c.action.startsWith('hunt_');
 
 function updateReproduction(state, dt, fx) {
   for (const c of [...state.cats]) {
-    if (c.sex !== 'f' || c.ageDays < 24 || c.mateCooldown > 0) continue;
+    if (c.sex !== 'f' || c.mateCooldown > 0) continue;
+    if (c.pregnancy || hasNewbornKittens(state, c) || growthStageOf(c) !== 'adult') continue;
     if (state.elapsed < c.nextReproCheck) continue;
     c.nextReproCheck = state.elapsed + rnd(60, 180);
     if (c.needs.libido >= 45) tryReproduction(state, c, fx);
@@ -372,7 +568,7 @@ function updateReproduction(state, dt, fx) {
 
 // ---------------- separation & main update ----------------
 function separateCats(state) {
-  const skip = new Set(['sleep', 'go_sleep', 'eat', 'go_eat', 'drink', 'go_drink', 'wait_food', 'beg_food', 'beg_drink', 'social', 'social_approach', 'fight', 'reconcile', 'mating', 'mate_approach', 'pet', 'adopt_wait', 'adopt_follow', 'arrival', 'play_chase', 'play', 'follow_parent']);
+  const skip = new Set(['sleep', 'go_sleep', 'eat', 'go_eat', 'drink', 'go_drink', 'wait_food', 'beg_food', 'beg_drink', 'social', 'social_approach', 'fight', 'reconcile', 'mating', 'mate_approach', 'pet', 'adopt_wait', 'adopt_follow', 'arrival', 'play_chase', 'play', 'follow_parent', 'nursery_newborn', 'go_nurse', 'nursing']);
   for (let i = 0; i < state.cats.length; i++) {
     const a = state.cats[i];
     if (skip.has(a.action) || a.action.startsWith('hunt_')) continue;
@@ -394,7 +590,7 @@ function separateCats(state) {
 
 export function updateSimulation(state, dt, fx) {
   state.elapsed += dt;
-  state.day = 1 + Math.floor(state.elapsed / WORLD_DAY_SECONDS);
+  state.day = dayNumberAt(state.elapsed);
 
   for (const c of [...state.cats]) {
     if (state.cats.includes(c)) updateCat(state, c, dt, fx);
@@ -404,6 +600,7 @@ export function updateSimulation(state, dt, fx) {
   updateDonations(state, dt, fx);
   updateArrivals(state, dt, fx);
   updateVisitors(state, dt, fx);
+  updateFosterTrips(state, dt, fx);
   updateReproduction(state, dt, fx);
 
   if (state.upgrades.fountain) {

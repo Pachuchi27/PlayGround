@@ -4,11 +4,12 @@
 // ground items, depth-sorted cats/visitors/shelter fronts,
 // particles, bubbles and inspection labels.
 // ============================================================
-import { VIEW_W, VIEW_H, BOWLS, SLEEP_SPOTS } from './config.js';
+import { VIEW_W, VIEW_H, BOWLS, SLEEP_SPOTS, NURSERY_BOX } from './config.js';
 import { buildBackground, drawLampFixture, drawShelterFront } from './background.js';
 import { drawCat, catTopOffset } from './sprites-cat.js';
 import {
   drawVisitor, drawMouse, drawBowl, drawDonation, drawBubble, drawNameTag, drawParticle,
+  drawNurseryBoxBack, drawNurseryBoxFront,
 } from './sprites-world.js';
 
 let bg = null;
@@ -29,6 +30,8 @@ const ACTION_LABELS = {
   hunt_stalk: 'stalking a mouse', hunt_pounce: 'pouncing!',
   mate_approach: 'approaching a mate', mating: 'sharing affection',
   pet: 'being petted', adopt_wait: 'meeting a visitor', adopt_follow: 'following a visitor',
+  nursery_newborn: 'snuggled in the nursery box', go_nurse: 'going to nurse the kittens',
+  nursing: 'nursing the kittens',
 };
 export function actionLabel(cat) {
   if (cat.action === 'social' && cat.socialKind) {
@@ -99,6 +102,7 @@ export function renderWorld(ctx, state, fx, t, hover = {}) {
   // ground-level interactive objects
   drawBowl(ctx, 'food', BOWLS.food, state, t, hover.bowl === 'food');
   drawBowl(ctx, 'water', BOWLS.water, state, t, hover.bowl === 'water');
+  drawNurseryBoxBack(ctx, NURSERY_BOX, state, t);
   for (const d of state.donations) drawDonation(ctx, d, t, hover.donationId === d.id);
   for (const m of state.mice) drawMouse(ctx, m, t);
 
@@ -114,12 +118,31 @@ export function renderWorld(ctx, state, fx, t, hover = {}) {
       }),
     });
   }
+  for (const p of state.pendingArrivals || []) {
+    const c = p?.cat;
+    if (!c) continue;
+    drawables.push({
+      y: c.y,
+      draw: () => drawCat(ctx, c, t, {
+        selected: false,
+        hovered: hover.pendingId === p.id,
+      }),
+    });
+  }
+  for (const trip of state.fosterTrips || []) {
+    if (trip.cat) drawables.push({ y: trip.cat.y, draw: () => drawCat(ctx, trip.cat, t, {}) });
+    if (trip.caregiver) drawables.push({ y: trip.caregiver.y, draw: () => drawVisitor(ctx, trip.caregiver, t) });
+  }
   for (const v of state.visitors) {
     drawables.push({ y: v.y, draw: () => drawVisitor(ctx, v, t) });
   }
   for (const spot of SLEEP_SPOTS) {
     drawables.push({ y: spot.y + 6, draw: () => drawShelterFront(ctx, spot, t) });
   }
+  drawables.push({
+    y: NURSERY_BOX.y + NURSERY_BOX.h / 2,
+    draw: () => drawNurseryBoxFront(ctx, NURSERY_BOX, state, t),
+  });
   drawables.sort((a, b) => a.y - b.y);
   for (const d of drawables) d.draw();
 
@@ -141,6 +164,21 @@ export function renderWorld(ctx, state, fx, t, hover = {}) {
     if (selected) drawNameTag(ctx, c.x, labelY, c.name, actionLabel(c), true);
     else if (hovered) drawNameTag(ctx, c.x, labelY, c.name, '', false);
   }
+  for (const p of state.pendingArrivals || []) {
+    const c = p?.cat;
+    if (!c) continue;
+    const top = c.y - (c.anim?.jumpY || 0) - catTopOffset(c);
+    let labelY = top - 6;
+    drawBubble(ctx, c.x, labelY, '?', 'cream');
+    labelY -= 16;
+    drawNameTag(ctx, c.x, labelY, `${c.name} · waiting`, '', false);
+  }
+  for (const trip of state.fosterTrips || []) {
+    if (!trip.cat || !trip.caregiver) continue;
+    const c = trip.cat;
+    if (c.bubble && c.bubbleTimer > 0) drawBubble(ctx, c.x, c.y - catTopOffset(c) - 6, c.bubble, 'cream');
+    drawNameTag(ctx, trip.caregiver.x, trip.caregiver.y - 36, trip.caregiver.name, '', false);
+  }
   for (const v of state.visitors) {
     const top = v.y - (v.crouch > 0.4 ? 28 : 40);
     if (v.bubble && v.bubbleTimer > 0) drawBubble(ctx, v.x, top - 4, v.bubble, 'cream');
@@ -155,6 +193,10 @@ export function renderWorld(ctx, state, fx, t, hover = {}) {
     const b = BOWLS[hover.bowl];
     const hint = hover.bowl === 'food' ? 'Click to refill food bowl' : 'Click to refill water bowl';
     drawHoverHint(ctx, hint, b.x, b.y - 36);
+  }
+  if (hover.pending) {
+    const c = hover.pending.cat;
+    drawHoverHint(ctx, 'Click to accept or foster', c.x, c.y - catTopOffset(c) - 42);
   }
   if (hover.catId && !state.visitors.some(v => v.state === 'waiting')) {
     // subtle: already have name tag

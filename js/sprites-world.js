@@ -360,6 +360,54 @@ export function drawDonation(ctx, d, t, hovered) {
   ctx.restore();
 }
 
+// ---------------- shared nursery box ----------------
+export function drawNurseryBoxBack(ctx, box, state, t) {
+  const x = Math.round(box.x), y = Math.round(box.y);
+  const w = box.w, h = box.h;
+  const left = x - w / 2, top = y - h / 2;
+  ctx.save();
+  ctx.globalAlpha = 0.28;
+  ellipse(ctx, x, y + h / 2 + 1, w / 2 + 5, 7, '#0b1213');
+  ctx.restore();
+  // cardboard outer walls
+  R(ctx, left - 2, top + 3, w + 4, h - 4, '#7f5837');
+  R(ctx, left - 1, top + 1, w + 2, h - 5, '#bd8a55');
+  R(ctx, left, top + 2, w, h - 9, '#d0a06a');
+  // open top rim and soft bedding inside
+  R(ctx, left + 3, top + 4, w - 6, h - 13, '#3b2a20');
+  R(ctx, left + 4, top + 5, w - 8, h - 15, '#51392a');
+  R(ctx, left + 8, top + h - 15, w - 16, 6, '#dccaa6');
+  R(ctx, left + 10, top + h - 16, w - 20, 2, '#f0e2c4');
+  R(ctx, left + 16, top + h - 15, 8, 1, '#c7b18a');
+  // folded side flaps
+  R(ctx, left - 5, top + 2, 8, 5, '#d9aa72');
+  R(ctx, left - 5, top + 2, 8, 1, '#efc690');
+  R(ctx, left + w - 3, top + 2, 8, 5, '#c99961');
+  R(ctx, left + w - 3, top + 2, 8, 1, '#e4ba83');
+  // hand-drawn paw/heart mark on the back inner wall
+  R(ctx, left + 10, top + 7, 5, 2, '#e8d6ae');
+  R(ctx, left + 12, top + 5, 1, 3, '#e8d6ae');
+  R(ctx, left + 11, top + 9, 3, 1, '#e8d6ae');
+}
+
+export function drawNurseryBoxFront(ctx, box, state, t) {
+  const x = Math.round(box.x), y = Math.round(box.y);
+  const w = box.w, h = box.h;
+  const left = x - w / 2, top = y - h / 2;
+  const lipTop = top + h - 11;
+  // front wall hides the lower part of kittens nestled inside
+  R(ctx, left - 4, lipTop, w + 8, 12, '#bd8c57');
+  R(ctx, left - 4, lipTop, w + 8, 2, '#dab07a');
+  R(ctx, left - 4, lipTop + 10, w + 8, 2, '#8c633b');
+  R(ctx, left + w + 1, lipTop, 3, 12, '#9a6d41');
+  // corrugation + little label + tape
+  for (let i = 0; i < 7; i++) R(ctx, left + 2 + i * 8, lipTop + 3, 3, 1, 'rgba(100,66,34,0.42)');
+  R(ctx, x - 9, lipTop + 4, 18, 5, '#efe2bd');
+  R(ctx, x - 6, lipTop + 6, 5, 1, '#8a6044');
+  R(ctx, x + 1, lipTop + 5, 5, 3, '#d58d68');
+  R(ctx, x + 2, lipTop + 6, 3, 1, '#f6ead0');
+}
+
 // ---------------- bubbles & labels ----------------
 export function drawBubble(ctx, x, y, text, tone = 'cream') {
   ctx.save();
