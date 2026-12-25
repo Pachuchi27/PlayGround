@@ -72,7 +72,7 @@
     if(!litter.length)return;
     mother.mood="Amamantando";mother.x=clamp(mother.x+(50-mother.x)*.35,10,90);mother.y=76;
     if(mother.element){mother.element.style.left=mother.x+"%";mother.element.style.top=mother.y+"%";mother.element.classList.add("nursing");}
-    litter.forEach((kitten,i)=>{kitten.mood="Amamantándose";kitten.x=45+(i%4)*3;kitten.y=79+Math.floor(i/4)*2;});
+    litter.forEach((kitten,i)=>{kitten.mood="Amamantándose";kitten.x=67+(i%3)*3;kitten.y=83+Math.floor(i/3)*2;});
     mother.lastNursed=state.totalMinutes;effect(mother.x,mother.y,"💕");
   }
   function giveBirth(mother){
@@ -80,7 +80,7 @@
     const count=1+Math.floor(Math.random()*9),litter=[];
     for(let i=0;i<count;i++){
       const genes=father?inheritGenes(mother,father):makeGenes();
-      const kitten=newCat({name:rand(["Mimi","Nini","Pompón","Chispa","Bubu","Mota","Lichi","Pochi"]),sex:rand(["hembra","macho"]),breed:father?rand([mother.breed,father.breed,"Mestizo"]):"Mestizo",genes,ageDays:0,birthMinute:state.totalMinutes,stage:"recién nacido",motherId:mother.id,fatherId:father?father.id:null,hunger:20,thirst:10,energy:90,x:45+(i%4)*3,y:79+Math.floor(i/4)*2});
+      const kitten=newCat({name:rand(["Mimi","Nini","Pompón","Chispa","Bubu","Mota","Lichi","Pochi"]),sex:rand(["hembra","macho"]),breed:father?rand([mother.breed,father.breed,"Mestizo"]):"Mestizo",genes,ageDays:0,birthMinute:state.totalMinutes,stage:"recién nacido",motherId:mother.id,fatherId:father?father.id:null,hunger:20,thirst:10,energy:90,x:67+(i%3)*3,y:83+Math.floor(i/3)*2});
       litter.push(kitten);state.cats.push(kitten);state.registry.push(kitten);
     }
     const ids=litter.map(k=>k.id);
@@ -96,7 +96,7 @@
   function updateKitten(cat){
     if(cat.birthMinute===null)return;
     const mother=state.cats.find(c=>c.id===cat.motherId),age=Math.floor((state.totalMinutes-cat.birthMinute)/1440);
-    if(age===0){cat.mood="En la caja-nido";cat.element&&cat.element.classList.add("in-nest");cat.x=45+(state.cats.filter(k=>k.motherId===cat.motherId&&k.id<cat.id).length%4)*3;cat.y=79;}
+    if(age===0){cat.mood="En la caja-nido";cat.element&&cat.element.classList.add("in-nest");cat.x=67+(state.cats.filter(k=>k.motherId===cat.motherId&&k.id<cat.id).length%3)*3;cat.y=83;}
     else if(age===1&&mother){cat.mood="Siguiendo a mamá";cat.x=clamp(mother.x+(Math.random()*12-6),5,95);cat.y=clamp(mother.y+Math.random()*8,35,95);if(cat.element){cat.element.style.left=cat.x+"%";cat.element.style.top=cat.y+"%";}}
     else if(age>=2){cat.mood=chance(.3)?"Jugando con hermanos":"Explorando";if(chance(.25))moveCat(cat);}
     updateCatVisual(cat);
@@ -127,7 +127,7 @@
     if(chance(.012)){state.money+=5;notify("💰 Alguien dejó una pequeña donación de 5 monedas.");}
     renderStats();save();
   }
-  function save(){try{localStorage.setItem("catWorldSave",JSON.stringify({day:state.day,minutes:state.minutes,totalMinutes:state.totalMinutes,food:state.food,water:state.water,money:state.money,cats:state.cats.map(({element,...c})=>c),registry:state.registry.map(({element,...c})=>c),foster:state.foster,nextArrival:state.nextArrival,nextMatingCheck:state.nextMatingCheck,donations:state.donations}));}catch(e){console.warn("No se pudo guardar la partida",e);}}
+  function save(){try{const active=state.cats.map(({element,...c})=>c);active.forEach(cat=>{const i=state.registry.findIndex(old=>old.id===cat.id);if(i>=0)state.registry[i]=cat;else state.registry.push(cat);});localStorage.setItem("catWorldSave",JSON.stringify({day:state.day,minutes:state.minutes,totalMinutes:state.totalMinutes,food:state.food,water:state.water,money:state.money,cats:active,registry:state.registry,foster:state.foster,nextArrival:state.nextArrival,nextMatingCheck:state.nextMatingCheck,donations:state.donations}));}catch(e){console.warn("No se pudo guardar la partida",e);}}
   function load(){
     try{const s=JSON.parse(localStorage.getItem("catWorldSave"));if(!s)return;
       Object.assign(state,{day:s.day||1,minutes:s.minutes??480,totalMinutes:s.totalMinutes??((s.day-1)*1440+(s.minutes??480)),food:s.food??60,water:s.water??60,money:s.money||0,nextArrival:s.nextArrival||720,nextMatingCheck:s.nextMatingCheck||0,donations:s.donations||0,registry:s.registry||[],foster:s.foster||[]});
