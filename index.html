@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#18251f">
+  <title>Cat World · Callejón</title>
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+  <main class="app">
+    <header class="topbar">
+      <div><p class="eyebrow">SIMULADOR DE ECOSISTEMA FELINO</p><h1>Cat World <span>🐾</span></h1></div>
+      <div class="clock"><span id="dayLabel">Día 1</span><strong id="clockLabel">08:00</strong><span id="weatherLabel">☀️ Soleado</span></div>
+    </header>
+    <section class="stats" aria-label="Estado del callejón">
+      <div><small>GATOS ACTIVOS</small><strong id="catCount">0</strong></div>
+      <div><small>COMIDA</small><strong id="foodLevel">60%</strong></div>
+      <div><small>AGUA</small><strong id="waterLevel">60%</strong></div>
+      <div><small>DONACIONES</small><strong id="money">💰 0</strong></div>
+    </section>
+    <section class="game-layout">
+      <div class="scene-wrap">
+        <div class="scene-heading"><div><span class="live-dot"></span> CALLEJÓN PRINCIPAL</div><span id="sceneHint">Los gatos hacen su vida...</span></div>
+        <div class="scene" id="scene">
+          <div class="wall"></div><div class="window window-one"></div><div class="window window-two"></div>
+          <div class="pipe"></div><div class="dumpster"><span>♻</span></div>
+          <div class="box box-one">📦</div><div class="box box-two">📦</div>
+          <div class="bowl food-bowl" title="Comedero">🍖</div><div class="bowl water-bowl" title="Bebedero">💧</div>
+          <div class="plant">🌿</div><div class="mouse-hole">🐭</div>
+          <div id="catsLayer"></div><div id="effectsLayer"></div>
+        </div>
+        <div class="scene-footer"><span>🌱 Un pequeño refugio en construcción</span><span id="populationNote">Esperando visitantes...</span></div>
+      </div>
+      <aside class="sidebar">
+        <section class="panel">
+          <h2>Refugio</h2>
+          <div class="resource-row"><span>Comida</span><div class="meter"><i id="foodMeter"></i></div></div>
+          <button id="fillFood" class="action">🍗 Llenar comedero <b>+35</b></button>
+          <div class="resource-row"><span>Agua</span><div class="meter"><i id="waterMeter"></i></div></div>
+          <button id="fillWater" class="action">💧 Rellenar bebedero <b>+40</b></button>
+        </section>
+        <section class="panel">
+          <h2>Acciones</h2>
+          <button id="donationButton" class="action">🎁 Buscar donación</button>
+          <button id="visitorButton" class="action">🚶 Esperar visitante</button>
+          <button id="pauseButton" class="action secondary">Ⅱ Pausar simulación</button>
+        </section>
+        <section class="panel cat-panel">
+          <h2>Habitantes</h2><div id="catList" class="cat-list"><p class="empty">Todavía no hay gatos. El callejón espera a sus primeros habitantes.</p></div>
+        </section>
+      </aside>
+    </section>
+    <section class="bottom-grid">
+      <div class="panel log-panel"><div class="panel-title"><h2>Actividad reciente</h2><button id="clearLog" class="text-button">Limpiar</button></div><ul id="eventLog"><li>🌤️ Un nuevo día comienza en el callejón.</li></ul></div>
+      <div class="panel guide"><h2>Cómo jugar</h2><p>Los gatos se mueven solos, buscan recursos y descansan. Reponé los platos, recogé donaciones y decidí qué hacer cuando llegue un nuevo gato o alguien quiera adoptar.</p><div class="legend"><span>💤 Descansando</span><span>🍽️ Comiendo</span><span>💕 Sociabilizando</span></div></div>
+    </section>
+  </main>
+  <dialog id="arrivalDialog" class="modal">
+    <div class="modal-icon">🐈</div><p class="eyebrow">NUEVO VISITANTE</p><h2 id="arrivalTitle">Un gato llegó al callejón</h2><p id="arrivalText"></p>
+    <div class="modal-actions"><button id="rejectArrival" class="action secondary">🏡 Enviar a hogar de tránsito</button><button id="acceptArrival" class="action primary">🐾 Aceptar en el refugio</button></div>
+  </dialog>
+  <dialog id="adoptionDialog" class="modal">
+    <div class="modal-icon">💗</div><p class="eyebrow">SOLICITUD DE ADOPCIÓN</p><h2 id="adoptionTitle">Una persona quiere adoptar</h2><p id="adoptionText"></p>
+    <div class="modal-actions"><button id="rejectAdoption" class="action secondary">Rechazar</button><button id="acceptAdoption" class="action primary">Aprobar adopción</button></div>
+  </dialog>
+  <script src="./game.js"></script>
+</body>
+</html>
