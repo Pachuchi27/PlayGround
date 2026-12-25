@@ -106,7 +106,7 @@
   }
   function renderStats(){
     $("dayLabel").textContent="Día "+state.day;$("clockLabel").textContent=timeText();$("catCount").textContent=state.cats.length;$("foodLevel").textContent=Math.round(state.food)+"%";$("waterLevel").textContent=Math.round(state.water)+"%";$("money").textContent="💰 "+state.money;
-    $("foodMeter").style.width=state.food+"%";$("waterMeter").style.width=state.water+"%";$("populationNote").textContent=state.cats.length?state.cats.length+" habitantes bajo cuidado":"Esperando visitantes...";$("sceneHint").textContent=state.cats.length?"Una comunidad tomando forma":"El callejón está tranquilo";
+    $("foodMeter").style.width=state.food+"%";$("waterMeter").style.width=state.water+"%";$("scene").classList.toggle("night",state.minutes>=1080||state.minutes<360);$("populationNote").textContent=state.cats.length?state.cats.length+" habitantes bajo cuidado":"Esperando visitantes...";$("sceneHint").textContent=state.cats.length?"Una comunidad tomando forma":"El callejón está tranquilo";
     $("catList").replaceChildren();if(!state.cats.length){const p=document.createElement("p");p.className="empty";p.textContent="Todavía no hay gatos. El callejón espera a sus primeros habitantes.";$("catList").append(p);}
     state.cats.forEach(cat=>{const row=document.createElement("div");row.className="cat-card";row.innerHTML='<span class="cat-avatar">🐈</span><div><strong></strong><small></small></div>';row.querySelector("strong").textContent=cat.name;row.querySelector("small").textContent=cat.breed+" · "+cat.stage+" · "+cat.mood;row.onclick=()=>{cat.x=50;cat.y=60;moveCat(cat);};$("catList").append(row);});
   }
