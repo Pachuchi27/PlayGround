@@ -77,9 +77,12 @@
   }
   function giveBirth(mother){
     const father=state.registry.find(c=>c.id===mother.pregnancy.fatherId)||state.cats.find(c=>c.id===mother.pregnancy.fatherId);
-    const count=1+Math.floor(Math.random()*9),litter=[];
+    const count=1+Math.floor(Math.random()*9),litter=[],usedGenotypes=new Set();
     for(let i=0;i<count;i++){
-      const genes=father?inheritGenes(mother,father):makeGenes();
+      let genes=father?inheritGenes(mother,father):makeGenes(),signature=JSON.stringify(genes),attempts=0;
+      while(usedGenotypes.has(signature)&&attempts<40){genes=father?inheritGenes(mother,father):makeGenes();signature=JSON.stringify(genes);attempts++;}
+      if(usedGenotypes.has(signature)){const alternate=rand(coatGenes.filter(g=>g.name!==genes.coat));genes=Object.assign({},genes,{coat:alternate.name,color:alternate.color,pattern:alternate.pattern});signature=JSON.stringify(genes);}
+      usedGenotypes.add(signature);
       const kitten=newCat({name:rand(["Mimi","Nini","Pompón","Chispa","Bubu","Mota","Lichi","Pochi"]),sex:rand(["hembra","macho"]),breed:father?rand([mother.breed,father.breed,"Mestizo"]):"Mestizo",genes,ageDays:0,birthMinute:state.totalMinutes,stage:"recién nacido",motherId:mother.id,fatherId:father?father.id:null,hunger:20,thirst:10,energy:90,x:67+(i%3)*3,y:83+Math.floor(i/3)*2});
       litter.push(kitten);state.cats.push(kitten);state.registry.push(kitten);
     }
