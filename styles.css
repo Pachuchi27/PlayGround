@@ -21,3 +21,6 @@
 .scene.night .window i{background:linear-gradient(135deg,#f6d98a,#e9b967);opacity:.95;box-shadow:0 0 24px #f6d98a88}
 .scene.night .lamp{box-shadow:0 0 32px #ffe2a4aa}
 .scene.night .scene-sign{filter:brightness(.85)}
+
+#arrivalPortrait{display:flex;justify-content:center;align-items:center;margin:0 auto 8px;width:72px;height:72px;border-radius:50%;background:#f0e7d4;border:3px solid #dfcfad}
+.arrival-cat-sprite{font-size:42px;filter:drop-shadow(0 3px 1px #574a3d66);text-shadow:0 0 0 var(--fur)}
