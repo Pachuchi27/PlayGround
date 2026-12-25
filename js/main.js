@@ -3,15 +3,18 @@
 // Bootstrap, game loop, input, modals, audio, save/load and HUD.
 // ============================================================
 import { VIEW_W, VIEW_H, BOWLS, SAVE_KEY, clockParts } from './config.js';
-import { loadState, initialState, saveState, addLog } from './state.js';
-import { updateSimulation, collectDonation, refillWater, fillFood, buyUpgrade } from './systems.js';
+import { loadState, initialState, saveState, addLog, unreadNotificationCount } from './state.js';
+import {
+  updateSimulation, collectDonation, refillWater, fillFood, buyUpgrade,
+  acceptPendingArrival, fosterPendingArrival,
+} from './systems.js';
 import { acceptAdoption, rejectAdoption } from './visitors.js';
 import { updateFx } from './fx.js';
 import { initRenderer, renderWorld } from './render.js';
 import { catScale } from './sprites-cat.js';
 import {
   esc, selectedCardHTML, rosterHTML, adoptionModalHTML, recordsModalHTML, recordModalHTML,
-  shopModalHTML, litterModalHTML,
+  shopModalHTML, litterModalHTML, pendingArrivalsHTML, arrivalModalHTML, notificationsModalHTML,
 } from './ui.js';
 
 const $ = id => document.getElementById(id);
@@ -34,13 +37,13 @@ let modalType = null;
 let modalData = {};
 let requestQueue = [];
 let toastTimer = null;
-let hover = { catId: null, donationId: null, bowl: null, donation: null };
+let hover = { catId: null, donationId: null, bowl: null, donation: null, pendingId: null, pending: null };
 let pointer = { x: 0, y: 0, inside: false };
 let lastCursor = '';
 let uiTimer = 0;
 let saveTimer = 0;
 let lastFrame = performance.now();
-const uiSig = { roster: '', selected: '', logs: '' };
+const uiSig = { roster: '', selected: '', logs: '', pending: '' };
 let soundOn = localStorage.getItem('cat-world-sound') === '1';
 
 // ---------- audio ----------
@@ -129,6 +132,7 @@ function openModal(type, data = {}) {
     if (!requestQueue.includes(data.visitorId)) requestQueue.unshift(data.visitorId);
     return;
   }
+  if (type === 'arrival' && modalType && modalType !== 'arrival') return;
   modalType = type;
   modalData = data;
   modalBackdrop.classList.add('open');
@@ -137,12 +141,18 @@ function openModal(type, data = {}) {
 function renderModal() {
   if (!modalType) return;
   let html = '';
+  decisionOpen = modalType === 'adoption' || modalType === 'arrival';
   if (modalType === 'adoption') {
     const v = state.visitors.find(x => x.id === modalData.visitorId);
     const cat = state.cats.find(c => c.id === v?.targetCatId);
     if (!v || !cat) { closeModal(true); return; }
     html = adoptionModalHTML(state, v, cat);
-    decisionOpen = true;
+  } else if (modalType === 'arrival') {
+    const pending = (state.pendingArrivals || []).find(p => p.id === modalData.pendingId);
+    if (!pending || !pending.cat) { closeModal(true); return; }
+    html = arrivalModalHTML(state, pending);
+  } else if (modalType === 'notices') {
+    html = notificationsModalHTML(state);
   } else if (modalType === 'records') {
     html = recordsModalHTML(state, modalData.filter || 'all');
   } else if (modalType === 'record') {
@@ -162,15 +172,26 @@ function renderModal() {
 function closeModal(force = false) {
   if (!modalType) return false;
   if (modalType === 'adoption' && !force) return false;
-  const wasAdoption = modalType === 'adoption';
+  const wasNotices = modalType === 'notices';
   modalType = null;
   modalData = {};
   modalBackdrop.classList.remove('open');
   modalEl.innerHTML = '';
-  if (wasAdoption) decisionOpen = false;
+  decisionOpen = false;
+  if (wasNotices) markNoticesRead();
   // if an adoption request was waiting behind this modal, open it now
   setTimeout(openNextRequest, 0);
   return true;
+}
+function markNoticesRead() {
+  let changed = false;
+  for (const n of state.notifications || []) {
+    if (n && !n.read) { n.read = true; changed = true; }
+  }
+  if (changed) {
+    saveState(state);
+    forceRefresh();
+  }
 }
 function openNextRequest() {
   if (modalType) return;
@@ -195,6 +216,31 @@ document.addEventListener('click', (e) => {
   if (act === 'close-modal') {
     if (modalType === 'adoption') showToast('Accept or decline the adoption request to continue.', 'soft');
     else closeModal();
+  } else if (act === 'accept-arrival') {
+    const id = el.dataset.id;
+    if (acceptPendingArrival(state, id, fx)) {
+      if (modalType === 'arrival') closeModal(true);
+      saveState(state);
+      forceRefresh();
+    }
+  } else if (act === 'foster-arrival') {
+    const id = el.dataset.id;
+    if (fosterPendingArrival(state, id, fx)) {
+      if (modalType === 'arrival') closeModal(true);
+      saveState(state);
+      forceRefresh();
+    }
+  } else if (act === 'open-arrival') {
+    playSound('click');
+    if (modalType === 'arrival') {
+      modalData = { pendingId: el.dataset.id };
+      renderModal();
+    } else if (!modalType) {
+      openModal('arrival', { pendingId: el.dataset.id });
+    }
+  } else if (act === 'notices-read') {
+    markNoticesRead();
+    renderModal();
   } else if (act === 'accept-adoption') {
     const id = el.dataset.id;
     acceptAdoption(state, id, fx);
@@ -254,6 +300,7 @@ function adoptedRecords() {
   return Object.values(state.records).filter(r => r.status === 'adopted');
 }
 function pulseText() {
+  const pending = state.pendingArrivals || [];
   const v = state.visitors[0];
   if (v) {
     if (v.state === 'waiting') return `${v.name} would like to adopt — check the request!`;
@@ -261,6 +308,9 @@ function pulseText() {
     if (v.state === 'leave') return `${v.name} is heading home…`;
     return `${v.name} is visiting the alley and watching the cats.`;
   }
+  if (pending.length) return `${pending.length} arrival${pending.length === 1 ? ' is' : 's are'} waiting for your decision — accept or foster.`;
+  if ((state.fosterTrips || []).length) return 'A foster caregiver is leading a cat safely to their temporary home.';
+  if (state.cats.some(c => c.pregnancy)) return 'An expectant mother is resting nearby — a litter is on the way.';
   if (state.donations.length) return 'A donation is waiting in the alley — click it to collect.';
   if (!state.cats.length) return 'The alley is quiet… cats will wander in on their own soon.';
   const asleep = state.cats.filter(c => c.action === 'sleep').length;
@@ -277,6 +327,7 @@ function pulseText() {
 function countForTab(tab) {
   if (tab === 'residents') return state.cats.length;
   if (tab === 'adopted') return adoptedRecords().length;
+  if (tab === 'foster') return Object.values(state.records).filter(r => r.status === 'foster').length;
   return Object.keys(state.records).length;
 }
 
@@ -311,7 +362,38 @@ function updateUI() {
   setText('worldPulse', pulseText());
   setText('rosterCount', String(countForTab(rosterTab)));
 
+  // pending arrivals panel
+  const pending = state.pendingArrivals || [];
+  const arrivalsCard = $('arrivalsCard');
+  if (arrivalsCard) arrivalsCard.classList.toggle('hidden', pending.length === 0);
+  setText('pendingCount', String(pending.length));
+  const pendingSig = pending.map(p => p.id + ':' + (p.cat?.name || '')).join(',') + '|' + pending.length;
+  if (pendingSig !== uiSig.pending) {
+    const penEl = $('pendingArrivals');
+    if (penEl) penEl.innerHTML = pendingArrivalsHTML(state);
+    uiSig.pending = pendingSig;
+  }
+
+  // notification badge
+  const unread = unreadNotificationCount(state);
+  const badge = $('noticesBadge');
+  if (badge) {
+    badge.textContent = unread ? String(unread) : '';
+    badge.classList.toggle('hidden', unread === 0);
+  }
+  const nBtn = $('noticesBtn');
+  if (nBtn) {
+    nBtn.classList.toggle('has-unread', unread > 0);
+    nBtn.title = unread ? `${unread} unread notice${unread === 1 ? '' : 's'} — open notifications` : 'Notification history';
+    nBtn.setAttribute('aria-label', unread ? `${unread} unread notifications` : 'Notification history');
+  }
+
   // HUD chips
+  const aChip = $('hudArrival');
+  if (aChip) {
+    aChip.classList.toggle('hidden', pending.length === 0);
+    if (pending.length) aChip.textContent = pending.length > 1 ? `⏳ ${pending.length} arrivals waiting` : '⏳ Arrival waiting';
+  }
   const dChip = $('hudDonation');
   if (dChip) {
     dChip.classList.toggle('hidden', state.donations.length === 0);
@@ -339,8 +421,11 @@ function updateUI() {
   let rosterSig;
   if (rosterTab === 'residents') rosterSig = 'r|' + state.cats.map(c => c.id + ':' + Math.floor(c.ageDays) + ':' + (c.name)).join(',');
   else if (rosterTab === 'adopted') rosterSig = 'a|' + adopted.map(r => r.id + ':' + (r.adoptedDay || '')).join(',');
-  else rosterSig = 'all|' + state.cats.map(c => c.id).join(',') + '|' + Object.keys(state.records).map(id => id + ':' + state.records[id].status).join(',');
-  rosterSig += '|' + state.selectedId + '|' + rosterTab;
+  else if (rosterTab === 'foster') {
+    rosterSig = 'f|' + Object.values(state.records).filter(r => r.status === 'foster')
+      .map(r => r.id + ':' + (r.fosteredAtDay || '')).join(',');
+  } else rosterSig = 'all|' + state.cats.map(c => c.id).join(',') + '|' + Object.keys(state.records).map(id => id + ':' + state.records[id].status).join(',');
+  rosterSig += '|' + state.selectedId + '|' + rosterTab + '|' + Object.values(state.records).filter(r => r.status === 'foster').length;
   if (rosterSig !== uiSig.roster) {
     const sc = rosterEl.scrollTop;
     rosterEl.innerHTML = rosterHTML(state, rosterTab);
@@ -354,11 +439,13 @@ function updateUI() {
   if (!cat) selSig = 'none|' + state.cats.length + '|' + adopted.length;
   else {
     const n = cat.needs;
+    const pregSig = cat.pregnancy ? Math.round((cat.pregnancy.progress || 0) * 20) + 1 : 0;
+    const newbornSig = state.cats.some(k => k.motherId === cat.id && (k.growthStage || '') === 'newborn') ? 1 : 0;
     selSig = [
       cat.id, cat.action, cat.mood || '', Math.round(n.hunger / 5), Math.round(n.thirst / 5),
       Math.round(n.fatigue / 5), Math.round(n.boredom / 5), Math.round(n.loneliness / 5),
-      Math.round((n.libido || 0) / 5), state.cats.length, cat.ageDays < 24 ? 1 : 0,
-      (cat.childrenIds || []).length, Math.round(cat.ageDays),
+      Math.round((n.libido || 0) / 5), state.cats.length, cat.growthStage || '',
+      pregSig, newbornSig, (cat.childrenIds || []).length, Math.round(cat.ageDays),
     ].join('|');
   }
   if (selSig !== uiSig.selected) {
@@ -381,6 +468,7 @@ function forceRefresh() {
   uiSig.roster = '';
   uiSig.selected = '';
   uiSig.logs = '';
+  uiSig.pending = '';
   updateUI();
 }
 
@@ -393,7 +481,7 @@ function eventToWorld(e) {
   };
 }
 function computeHover(px, py) {
-  const next = { catId: null, donationId: null, bowl: null, donation: null };
+  const next = { catId: null, donationId: null, bowl: null, donation: null, pendingId: null, pending: null };
   let bestD = 24, bestDon = null;
   for (const d of state.donations) {
     const dd = Math.hypot(d.x - px, d.y - py + 2);
@@ -409,25 +497,41 @@ function computeHover(px, py) {
     }
   }
   if (!next.donation && !next.bowl) {
-    let bestCat = null, bestDist = Infinity;
-    for (const c of state.cats) {
+    let bestPending = null, bestPendingD = Infinity;
+    for (const p of state.pendingArrivals || []) {
+      const c = p?.cat;
+      if (!c) continue;
       const s = catScale(c);
-      const top = c.y - (c.anim.jumpY || 0) - 36 * s;
-      if (px < c.x - 21 * s || px > c.x + 21 * s) continue;
-      if (py < top || py > c.y + 8 * s) continue;
+      const top = c.y - (c.anim?.jumpY || 0) - 36 * s;
+      if (px < c.x - 24 * s || px > c.x + 24 * s) continue;
+      if (py < top || py > c.y + 9 * s) continue;
       const dd = Math.hypot(px - c.x, py - (c.y - 14 * s));
-      if (dd < bestDist) { bestDist = dd; bestCat = c; }
+      if (dd < bestPendingD) { bestPendingD = dd; bestPending = p; }
     }
-    if (bestCat) next.catId = bestCat.id;
+    if (bestPending) {
+      next.pendingId = bestPending.id;
+      next.pending = bestPending;
+    } else {
+      let bestCat = null, bestDist = Infinity;
+      for (const c of state.cats) {
+        const s = catScale(c);
+        const top = c.y - (c.anim.jumpY || 0) - 36 * s;
+        if (px < c.x - 21 * s || px > c.x + 21 * s) continue;
+        if (py < top || py > c.y + 8 * s) continue;
+        const dd = Math.hypot(px - c.x, py - (c.y - 14 * s));
+        if (dd < bestDist) { bestDist = dd; bestCat = c; }
+      }
+      if (bestCat) next.catId = bestCat.id;
+    }
   }
   return next;
 }
 function refreshCursor() {
-  const cur = hover.donation || hover.bowl || hover.catId ? 'pointer' : 'default';
+  const cur = hover.donation || hover.bowl || hover.catId || hover.pendingId ? 'pointer' : 'default';
   if (cur !== lastCursor) { canvas.style.cursor = cur; lastCursor = cur; }
 }
 function clearHover() {
-  hover = { catId: null, donationId: null, bowl: null, donation: null };
+  hover = { catId: null, donationId: null, bowl: null, donation: null, pendingId: null, pending: null };
   refreshCursor();
 }
 
@@ -459,6 +563,11 @@ canvas.addEventListener('click', (e) => {
     playSound('click');
     forceRefresh();
     saveState(state);
+    return;
+  }
+  if (h.pending) {
+    playSound('click');
+    openModal('arrival', { pendingId: h.pending.id });
     return;
   }
   if (h.catId) {
@@ -513,6 +622,10 @@ $('soundBtn').addEventListener('click', () => {
   $('soundBtn').title = soundOn ? 'Sound on — click to mute' : 'Sound off — click to enable';
   if (soundOn) playSound('click');
   showToast(soundOn ? 'Sound on' : 'Sound muted', 'soft');
+});
+$('noticesBtn').addEventListener('click', () => {
+  playSound('click');
+  openModal('notices');
 });
 rosterTabs.addEventListener('click', (e) => {
   const tab = e.target.closest('[data-tab]');
@@ -593,7 +706,7 @@ function frame(now) {
   }
 
   if (!modalType && pointer.inside) hover = computeHover(pointer.x, pointer.y);
-  else if (modalType) hover = { catId: null, donationId: null, bowl: null, donation: null };
+  else if (modalType) hover = { catId: null, donationId: null, bowl: null, donation: null, pendingId: null, pending: null };
   refreshCursor();
 
   renderWorld(ctx, state, fx, t, hover);

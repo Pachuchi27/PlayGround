@@ -218,6 +218,44 @@ h1{font-size:23px;margin:2px 0 0;letter-spacing:-.4px;line-height:1.05}
 .litter-kit b{display:block;font-size:10px}
 .litter-kit small{display:block;font-size:8px;color:var(--muted);line-height:1.3}
 
+/* notifications, arrivals & lifecycle UI */
+.notices-btn{position:relative}
+.notices-btn.has-unread{border-color:#a98a55;color:#ffe3bd}
+.notices-badge{position:absolute;top:-5px;right:-5px;min-width:17px;height:17px;border-radius:99px;background:var(--orange);color:#231b12;font-family:'DM Mono',monospace;font-size:8.5px;font-weight:700;display:grid;place-items:center;padding:0 4px;border:2px solid var(--bg);line-height:1}
+.hud-chip.arrival{background:#3d3120e6;border-color:#f0a25f;color:#ffe3bd;animation:pulseGlow 1.4s infinite}
+.arrivals-card{border-color:#6d5a39;background:linear-gradient(180deg,#292a22,#1b292b)}
+.count-pill.alert{background:#4a3420;border-color:#8a633a;color:#ffdfb0}
+.arrivals-list{display:flex;flex-direction:column;gap:7px;max-height:265px;overflow-y:auto;scrollbar-width:thin;scrollbar-color:#5a5040 transparent;padding-right:2px}
+.arrivals-list::-webkit-scrollbar{width:6px}
+.arrivals-list::-webkit-scrollbar-thumb{background:#5a5040;border-radius:99px}
+.arrival-card{background:#1f2f2d;border:1px solid #4d523f;border-radius:11px;padding:8px;display:flex;flex-direction:column;gap:6px}
+.arrival-top{display:flex;align-items:center;gap:8px}
+.arrival-condition{font-size:9.5px;line-height:1.4;color:#c9d3c0;background:#182828;border:1px dashed #3a4b40;border-radius:8px;padding:6px 7px}
+.arrival-actions{display:flex;gap:5px;flex-wrap:wrap}
+.arrival-actions .tool{flex:1;padding:6px 7px;font-size:9px;text-align:center}
+.cat-tag.pending-tag{background:#4a3420;color:#ffdfb0}
+.cat-tag.foster{background:#2f3d4a;color:#bfdcf2}
+.cat-row.foster{background:#212c35;border-color:#334252}
+.cat-row.foster:hover{border-color:#6f93b8}
+.status-badge.pending{background:#4a3420;color:#ffdfb0}
+.status-badge.foster{background:#2b3c4a;color:#c2e0f5}
+.foster-banner{margin-top:12px;padding:11px 12px;border-radius:11px;background:linear-gradient(145deg,#243b3f,#223033);border:1px solid #4b7379}
+.foster-banner h4{margin:0 0 4px;font-size:11px;color:#d5f0f5;letter-spacing:.4px}
+.foster-banner p{margin:2px 0;color:#bfd8dd;font-size:10px}
+.preg-note{font-size:9.5px;color:#f3b7c3;background:#32272f;border:1px solid #5c3f4e;border-radius:8px;padding:5px 7px;margin:5px 0}
+.preg-note.soft{color:#f3d18d;background:#2d2b22;border-color:#59513a}
+.notices-list{display:flex;flex-direction:column;gap:5px;max-height:min(48vh,420px);overflow-y:auto;padding-right:2px;scrollbar-width:thin;scrollbar-color:#3c504b transparent}
+.notices-list::-webkit-scrollbar{width:6px}
+.notices-list::-webkit-scrollbar-thumb{background:#3c504b;border-radius:99px}
+.notice-item{display:flex;gap:8px;align-items:flex-start;background:#1c2e2e;border:1px solid #2f4341;border-radius:9px;padding:7px 9px}
+.notice-item.unread{border-color:#6f7f4d;background:#232f2b}
+.notice-icon{font-size:14px;line-height:1.2;flex:none;width:19px;text-align:center}
+.notice-copy{display:flex;flex-direction:column;gap:2px;font-size:10px;line-height:1.4;color:#ccd6c8;min-width:0}
+.notice-meta{font-family:'DM Mono',monospace;font-size:8px;color:#87978a}
+.history-list{display:flex;flex-direction:column;gap:5px}
+.history-item{background:#1d2f30;border:1px solid #314543;border-radius:8px;padding:6px 8px;display:flex;flex-direction:column;gap:2px;font-size:10px;color:#d8e1d0}
+.history-item span{font-family:'DM Mono',monospace;font-size:8.5px;color:#93a396;line-height:1.35}
+
 @media(max-width:1080px){
   .layout{grid-template-columns:minmax(0,1fr) 330px}
   .app{padding:20px 20px 26px}
@@ -228,6 +266,7 @@ h1{font-size:23px;margin:2px 0 0;letter-spacing:-.4px;line-height:1.05}
   .roster-card{grid-column:1/-1}
   .log-card{grid-column:1/-1}
   .stats-card{grid-column:1/-1}
+  .arrivals-card{grid-column:1/-1}
   .notice-card{grid-column:1/-1}
   .roster{max-height:210px}
   .log{max-height:160px}

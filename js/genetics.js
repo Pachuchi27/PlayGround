@@ -374,6 +374,16 @@ export function eyeDescription(catOrPheno) {
   return ph.eyeName;
 }
 
+// Stable, order-independent fingerprint used to guarantee every littermate
+// receives a genetically unique allele combination.
+export function genomeSignature(genome) {
+  if (!genome) return '';
+  return Object.keys(LOCI).map(locus => {
+    const pair = Array.isArray(genome[locus]) ? genome[locus].slice(0, 2).sort() : ['?', '?'];
+    return `${locus}:${pair.join('')}`;
+  }).join('|');
+}
+
 export function genomeRows(genome) {
   return [
     ['Base color', genome.base.join(' / ')],

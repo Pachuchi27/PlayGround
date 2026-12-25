@@ -3,15 +3,16 @@
 // Cat movement helpers, need-based decision making and action starters.
 // ============================================================
 import {
-  ALLEY, BOWLS, LANDMARKS, SLEEP_SPOTS, MAX_CATS, ageGroup, clamp, lerpAngle,
+  ALLEY, BOWLS, LANDMARKS, SLEEP_SPOTS, MAX_CATS, NURSERY_BOX, NURSING_SPOT,
+  ageGroup, growthStageOf, clamp, lerpAngle,
   rnd, rndInt, pick, chance, weighted, hashStr, FUR_PALETTES,
 } from './config.js';
 import {
-  catById, findSleepSpot, addLog, syncRecord,
+  catById, findSleepSpot, addLog, syncRecord, hasNewbornKittens,
 } from './state.js';
 import { bubble, note, sound, hearts, sparkles } from './fx.js';
 
-export const isBusy = c => ['pet', 'adopt_wait', 'adopt_follow', 'mating', 'mate_approach', 'arrival', 'fight', 'reconcile'].includes(c.action)
+export const isBusy = c => ['pet', 'adopt_wait', 'adopt_follow', 'mating', 'mate_approach', 'arrival', 'fight', 'reconcile', 'nursery_newborn', 'go_nurse', 'nursing'].includes(c.action)
   || c.action.startsWith('hunt_') || c.action.startsWith('play');
 
 export const affinity = (a, b) => a.relationships?.[b.id] || 0;
@@ -23,8 +24,10 @@ export function changeAffinity(state, a, b, delta) {
 
 export function impulseJump(c, power = 1) {
   if (c.anim.jumpY <= 0.3) {
-    c.anim.jumpY = 0.6;
-    c.anim.jumpV = 32 * power;
+    const stage = growthStageOf(c);
+    const agePower = stage === 'following' ? 0.55 : stage === 'independent' ? 0.78 : 1;
+    c.anim.jumpY = 0.6 * agePower;
+    c.anim.jumpV = 32 * power * agePower;
   }
 }
 
@@ -39,10 +42,17 @@ export function moveCat(state, c, tx, ty, dt, mult = 1, opts = {}) {
   c.moving = false;
   if (len < 0.7) return true;
   faceToward(c, tx, ty, dt, opts.turnSpeed ?? 9);
-  let sp = c.walkSpeed * mult;
-  if (c.ageDays < 24) sp *= 1.12;
+  const stage = growthStageOf(c);
+  let ageMult = 1;
+  if (stage === 'following') ageMult = 0.64;
+  else if (stage === 'independent') ageMult = 0.86;
+  let sp = c.walkSpeed * mult * ageMult;
+  if (c.pregnancy) {
+    const prog = clamp(c.pregnancy.progress || 0, 0, 1);
+    sp *= 1 - prog * 0.23;
+  }
   if (c.needs.fatigue > 85) sp *= 0.82;
-  if (opts.speed) sp = opts.speed;
+  if (opts.speed) sp = opts.speed * ageMult;
   const step = Math.min(len, sp * dt);
   let nx = c.x + (dx / len) * step;
   let ny = c.y + (dy / len) * step;
@@ -79,6 +89,13 @@ export function startWander(state, c, useFar = false) {
     point = {
       x: clamp(lm.x + rnd(-30, 30), 46, 594),
       y: clamp(lm.y + rnd(30, 72), 130, 374),
+    };
+  }
+  // Nursing mothers stay close to the nursery box between feedings.
+  if (c.sex === 'f' && hasNewbornKittens(state, c)) {
+    point = {
+      x: clamp(NURSERY_BOX.x + rnd(-58, 58), ALLEY.x1 + 12, ALLEY.x2 - 12),
+      y: clamp(NURSERY_BOX.y + rnd(26, 62), ALLEY.y1 + 12, ALLEY.y2 - 12),
     };
   }
   c.action = 'wander';
@@ -158,7 +175,7 @@ export function startDrink(state, c) {
 }
 
 export function pickSocialPartner(state, c, forPlay = false) {
-  const blocked = new Set(['sleep', 'go_sleep', 'eat', 'go_eat', 'drink', 'go_drink', 'wait_food', 'beg_food', 'beg_drink', 'groom', 'fight', 'reconcile', 'mating', 'mate_approach', 'pet', 'adopt_wait', 'adopt_follow', 'arrival', 'play', 'play_chase', 'follow_parent']);
+  const blocked = new Set(['sleep', 'go_sleep', 'eat', 'go_eat', 'drink', 'go_drink', 'wait_food', 'beg_food', 'beg_drink', 'groom', 'fight', 'reconcile', 'mating', 'mate_approach', 'pet', 'adopt_wait', 'adopt_follow', 'arrival', 'play', 'play_chase', 'follow_parent', 'nursery_newborn', 'go_nurse', 'nursing']);
   const candidates = state.cats.filter(o => {
     if (o === c || blocked.has(o.action)) return false;
     if (o.action.startsWith('hunt_')) return false;
@@ -231,6 +248,22 @@ export function startKittenFollow(c, parent) {
   c.anim.crouch = 0;
 }
 
+// Mother cat leaves whatever she was doing to return to the box and nurse.
+export function startNursingTrip(state, mom, fx) {
+  if (!mom) return false;
+  mom.action = 'go_nurse';
+  mom.actionTimer = 12;
+  mom.targetId = null;
+  mom.targetSleepSpot = null;
+  mom.sleepSpotId = null;
+  mom.targetX = NURSING_SPOT.x;
+  mom.targetY = NURSING_SPOT.y;
+  mom.anim.crouch = 0;
+  mom.anim.headDip = 0;
+  bubble(mom, '♪', 1.3);
+  return true;
+}
+
 export function startHunt(state, c, fx) {
   const visible = state.mice.filter(m => m.state !== 'hidden');
   if (!visible.length) return false;
@@ -253,7 +286,7 @@ export function startHunt(state, c, fx) {
 export function triggerNearbySurprise(state, source, fx, radius = 75) {
   for (const c of state.cats) {
     if (c === source) continue;
-    if (['sleep', 'pet', 'adopt_wait', 'adopt_follow', 'mating', 'arrival'].includes(c.action)) continue;
+    if (['sleep', 'pet', 'adopt_wait', 'adopt_follow', 'mating', 'arrival', 'nursery_newborn', 'go_nurse', 'nursing'].includes(c.action)) continue;
     if (Math.hypot(c.x - source.x, c.y - source.y) < radius && chance(0.62)) {
       c.anim.shock = 0.7;
       impulseJump(c, 0.6);
@@ -265,23 +298,72 @@ export function triggerNearbySurprise(state, source, fx, radius = 75) {
 
 // ---------------- decision engine ----------------
 export function decideNextAction(state, c, fx) {
-  if (['pet', 'adopt_wait', 'adopt_follow', 'mating', 'mate_approach'].includes(c.action)) return;
+  if (['pet', 'adopt_wait', 'adopt_follow', 'mating', 'mate_approach', 'go_nurse', 'nursing', 'nursery_newborn'].includes(c.action)) return;
   const n = c.needs, p = c.personality;
   const others = state.cats.filter(o => o !== c);
   const up = state.upgrades;
+  const stage = growthStageOf(c);
+  const mom = c.motherId ? catById(state, c.motherId) : null;
+  const hasMom = !!(mom && state.cats.includes(mom));
 
-  if (c.ageDays < 24) {
-    const mom = c.motherId ? catById(state, c.motherId) : null;
-    if (n.fatigue > 72) { startSleep(state, c); return; }
-    if (mom && state.cats.includes(mom)) {
-      if (mom.action === 'sleep' && n.fatigue > 52 && chance(0.65)) { startSleep(state, c); return; }
-      if (chance(0.42 + p.affectionate * 0.18)) { startKittenFollow(c, mom); return; }
-      if (chance(0.38)) { startPlay(state, c); return; }
+  // Day 1 newborns never choose actions: they stay in the box and wait for mom.
+  if (stage === 'newborn') {
+    c.action = 'nursery_newborn';
+    c.actionTimer = rnd(1.2, 2.4);
+    c.targetId = null;
+    return;
+  }
+
+  // Day 2: short wobbly steps, following mother around as her main activity.
+  if (stage === 'following') {
+    if (n.fatigue > 74) { startSleep(state, c); return; }
+    if (hasMom) {
+      if (mom.action === 'sleep' && n.fatigue > 50 && chance(0.7)) { startSleep(state, c); return; }
+      if (n.hunger > 74 && chance(0.4)) { startEat(state, c); return; }
+      if (n.thirst > 72 && chance(0.35)) { startDrink(state, c); return; }
+      if (chance(0.6 + p.affectionate * 0.22)) { startKittenFollow(c, mom); return; }
+      if (chance(0.34)) { startPlay(state, c); return; }
       if (chance(0.14)) { startGroom(c); return; }
+      startWander(state, c);
+      return;
     }
-    if (chance(0.34)) { startPlay(state, c); return; }
-    if (n.hunger > 45 && chance(0.4)) { startEat(state, c); return; }
-    if (n.thirst > 45 && chance(0.35)) { startDrink(state, c); return; }
+    // Orphaned or separated following kitten: brave little explorer.
+    if (n.hunger > 56 || (n.hunger > 40 && chance(0.32))) { startEat(state, c); return; }
+    if (n.thirst > 56 || (n.thirst > 40 && chance(0.32))) { startDrink(state, c); return; }
+    if (chance(0.4)) { startPlay(state, c); return; }
+    if (chance(0.2)) { startGroom(c); return; }
+    startWander(state, c);
+    return;
+  }
+
+  // Day 3: independent kitten — explores, plays with siblings, keeps kitten proportions.
+  if (stage === 'independent') {
+    if (n.fatigue > 74) { startSleep(state, c); return; }
+    if (n.hunger > 60 || (n.hunger > 42 && chance(0.32))) { startEat(state, c); return; }
+    if (n.thirst > 58 || (n.thirst > 42 && chance(0.32))) { startDrink(state, c); return; }
+    if (n.boredom > 36 && chance(0.58 + p.active * 0.15)) { startPlay(state, c); return; }
+    if (n.loneliness > 58 && others.length && chance(0.55)) { startSocial(state, c); return; }
+    if (hasMom && chance(0.14)) { startKittenFollow(c, mom); return; }
+    if (chance(0.26)) { startPlay(state, c); return; }
+    if (chance(0.18)) { startGroom(c); return; }
+    startWander(state, c);
+    return;
+  }
+
+  // Nursing mothers return to the box whenever the feeding cooldown is ready.
+  if (c.sex === 'f' && hasNewbornKittens(state, c) && (c.nurseCooldown || 0) <= 0) {
+    startNursingTrip(state, c, fx);
+    return;
+  }
+
+  // Pregnant mothers get hungrier, tire faster and seek quiet corners.
+  if (c.pregnancy) {
+    const prog = c.pregnancy.progress || 0;
+    if (n.fatigue > 60 || (prog > 0.7 && n.fatigue > 46)) { startSleep(state, c); return; }
+    if (n.hunger > 48 || (n.hunger > 34 && chance(0.35))) { startEat(state, c); return; }
+    if (n.thirst > 55 || (n.thirst > 40 && chance(0.3))) { startDrink(state, c); return; }
+    if (prog > 0.55 && chance(0.45)) { startSleep(state, c); return; }
+    if (chance(0.45 + p.groomer * 0.2)) { startGroom(c); return; }
     startWander(state, c);
     return;
   }

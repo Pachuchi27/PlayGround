@@ -34,7 +34,7 @@ export const ALLEY = { x1: 30, y1: 118, x2: 610, y2: 384 };
 
 // Cardboard nursery box used by every newborn litter in the alley.
 export const NURSERY_BOX = { id: 'nursery-box', name: 'kitten box', x: 292, y: 172, w: 58, h: 34 };
-export const NURSING_SPOT = { x: NURSERY_BOX.x + 52, y: NURSERY_BOX.y + 8 };
+export const NURSING_SPOT = { x: NURSERY_BOX.x + 44, y: NURSERY_BOX.y + 9 };
 export const FOSTER_CAREGIVERS = ['Nora', 'Elias', 'Maren', 'Jonah', 'Juniper', 'Wren', 'Tessa'];
 export const FOSTER_HOMES = [
   'Willow Lane foster home', 'Harbor Paws foster home', 'Sunny Windows foster home',

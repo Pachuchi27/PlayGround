@@ -5,9 +5,11 @@
 import {
   ENTRANCES, BREEDS, PURE_BREED_IDS, VISITOR_NAMES, FAMILY_NAMES, VISITOR_PERSONALITIES,
   SKIN_TONES, HAIR_COLORS, SHIRT_COLORS, PANTS_COLORS, VIEW_W, VIEW_H,
-  clamp, rnd, pick, chance, weighted, lerpAngle, uid, ageGroup,
+  clamp, rnd, pick, chance, weighted, lerpAngle, uid, ageGroup, clockParts,
 } from './config.js';
-import { catById, addLog, archiveAdoption } from './state.js';
+import {
+  catById, addLog, archiveAdoption, syncRecord, addNotification, hasNewbornKittens,
+} from './state.js';
 import { bubble, note, sound, hearts, heartsBig, floatText } from './fx.js';
 
 const COLOR_LABELS = {
@@ -127,7 +129,11 @@ export function visitorMatchSummary(state, v, cat) {
 }
 
 function selectCatForVisitor(state, v) {
-  const candidates = state.cats.filter(c => !['adopt_follow', 'adopt_wait', 'pet', 'mating', 'mate_approach'].includes(c.action));
+  const candidates = state.cats.filter(c => {
+    if (['adopt_follow', 'adopt_wait', 'pet', 'mating', 'mate_approach', 'nursery_newborn', 'go_nurse', 'nursing', 'arrival'].includes(c.action)) return false;
+    if (c.sex === 'f' && (hasNewbornKittens(state, c) || c.pregnancy)) return false;
+    return true;
+  });
   if (!candidates.length) return null;
   const scored = candidates.map(c => ({ c, score: scoreCatForVisitor(state, v, c) }));
   scored.sort((a, b) => b.score - a.score);
@@ -179,6 +185,7 @@ export function acceptAdoption(state, visitorId, fx) {
   cat.anim.crouch = 0; cat.moving = false; cat.sleepSpotId = null;
   bubble(cat, '♥', 1.4); bubble(v, '♥', 1.4);
   addLog(state, '🤝', `${v.name} chose ${cat.name}. They are getting to know each other!`);
+  addNotification(state, '✅', `You approved ${v.name} ${v.familyName}'s adoption request for ${cat.name}.`, 'adoption-decision', { visitorId: v.id, catId: cat.id });
   note(fx, `${v.name} is approaching ${cat.name}…`, 'soft');
   sound(fx, 'meow');
   return true;
@@ -194,8 +201,21 @@ export function rejectAdoption(state, visitorId, fx) {
     cat.action = 'idle'; cat.actionTimer = rnd(0.5, 1.2); cat.targetId = null;
     cat.anim.crouch = 0; cat.anim.shock = 0.4; bubble(cat, '?', 1.4);
   }
+  if (cat) {
+    const rec = syncRecord(state, cat);
+    const cp = clockParts(state.elapsed);
+    rec.adoptionAttempts = Array.isArray(rec.adoptionAttempts) ? rec.adoptionAttempts : [];
+    rec.adoptionAttempts.push({
+      day: cp.day, time: cp.text, at: state.elapsed,
+      visitor: `${v.name} ${v.familyName}`,
+      outcome: 'declined',
+      detail: `Adoption request from the ${v.familyName} family was declined by the player; ${cat.name} stays in the alley.`,
+    });
+  }
+  const text = `Adoption declined. ${cat ? cat.name : 'The cat'} stays in the alley.`;
   addLog(state, '🚶', `${v.name} decided not to adopt ${cat ? cat.name : 'a cat'} and headed for the exit.`);
-  note(fx, `Adoption declined. ${cat ? cat.name : 'The cat'} stays in the alley.`);
+  addNotification(state, '✋', `${text} (${v.name} ${v.familyName})`, 'adoption-decision', { visitorId: v.id, catId: cat?.id });
+  note(fx, text);
   return true;
 }
 
@@ -232,6 +252,7 @@ export function updateVisitors(state, dt, fx) {
           v.state = 'waiting';
           v.timer = 0;
           bubble(v, '♥', 2);
+          addNotification(state, '💞', `${v.name} ${v.familyName} would like to adopt ${cat.name}. Your decision is waiting.`, 'adoption-request', { visitorId: v.id, catId: cat.id });
           if (fx.onAdoptionRequest) fx.onAdoptionRequest(v, cat);
           else v.state = 'leave';
         }
@@ -296,6 +317,7 @@ export function updateVisitors(state, dt, fx) {
             const rec = archiveAdoption(state, cat, v);
             if (rec) {
               addLog(state, '🏡', `${rec.name} was adopted by ${v.name} (${rec.adopter.family})!`);
+              addNotification(state, '🏡', `${rec.name} was adopted by ${v.name} ${v.familyName} and went home to a new family.`, 'adoption', { catId: rec.id, visitorId: v.id });
               note(fx, `${rec.name} has found a new home with ${v.name}!`, 'gold');
               sound(fx, 'adopt');
               if (fx.onAdoptionComplete) fx.onAdoptionComplete(rec, v);
