@@ -32,6 +32,7 @@
 ### Female heat behavior
 
 - Female cats can enter a heat state. While in heat, show a clearly visible soft pink aura around the female and floating red hearts.
+- If a female has not had kittens, her heat cycle repeats every two in-game days. Track the last heat/cycle timing in persistent cat state and calculate the next eligible heat from the simulation clock; do not restart the two-day interval on every render or reload. A female that is pregnant or has already given birth to kittens must not be treated as a female that has never had kittens: pause the recurring pre-first-litter cycle while pregnant and define post-birth heat eligibility separately rather than incorrectly applying this rule. Do not trigger overlapping heat states.
 - During heat, the female actively approaches and follows a nearby male cat for a short, bounded pursuit interval. After that interval, she may select another eligible nearby male and pursue him for a short interval. Repeat while the heat state remains active.
 - Make target selection robust: do not let a female become stuck pursuing one unreachable cat, oscillate rapidly between targets, or pursue dead, unavailable, or otherwise ineligible cats. Add sensible cooldowns and state cleanup when heat ends.
 - Make the aura and hearts readable in the existing pixel-art style and avoid obstructing the play area.
