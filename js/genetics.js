@@ -4,7 +4,7 @@
 // inheritance, descriptions and tiny SVG cat avatars.
 // ============================================================
 import {
-  BREEDS, PURE_BREED_IDS, FUR_PALETTES, POINT_PALETTES, WHITE_FUR, WHITE_SHADE,
+  BREEDS, PURE_BREED_IDS, BREED_CRITERIA, FUR_PALETTES, POINT_PALETTES, WHITE_FUR, WHITE_SHADE,
   INNER_EAR, NOSE_PINK, EYE_COLORS, PATTERN_NAMES, FUR_LENGTH_NAMES, EAR_NAMES,
   TAIL_NAMES, BODY_NAMES, chance, pick, rnd, clamp,
 } from './config.js';
@@ -169,7 +169,7 @@ export function breedGenome(breedId) {
       g.hair = pair('l');
       g.ear = pair('T');
       g.tail = pair('P');
-      g.body = pair('G');
+      g.body = pair('S');
       g.eyes = pick([pair('green'), pair('amber'), pair('green', 'amber')]);
       break;
     default:
@@ -321,6 +321,74 @@ export function childBreed(parentA, parentB) {
   if (parentA.breed === 'mixed' && parentB.breed === 'mixed') return 'mixed';
   if (chance(0.22)) return chance(0.5) ? parentA.breed : parentB.breed;
   return 'mixed';
+}
+
+const CRITERIA_FIELD_LABELS = {
+  furLength: 'Fur', pattern: 'Pattern', earShape: 'Ears', tailShape: 'Tail',
+  bodyShape: 'Body', baseColor: 'Coat', eyes: 'Eyes',
+};
+function criteriaValueLabel(field, value) {
+  if (field === 'furLength') return FUR_LENGTH_NAMES[value] || value;
+  if (field === 'pattern') return PATTERN_NAMES[value] || value;
+  if (field === 'earShape') return EAR_NAMES[value] || value;
+  if (field === 'tailShape') return TAIL_NAMES[value] || value;
+  if (field === 'bodyShape') return BODY_NAMES[value] || value;
+  if (field === 'eyes') return `${EYE_COLORS[value]?.name || value} eyes`;
+  return String(value);
+}
+function criteriaMatches(phenotype, field, allowed) {
+  if (!phenotype || !Array.isArray(allowed)) return false;
+  if (field === 'eyes') {
+    return allowed.includes(phenotype.eyeColor) || (phenotype.heterochromia && allowed.includes(phenotype.eyeColor2));
+  }
+  return allowed.includes(phenotype[field]);
+}
+// Returns every defining criterion with pass/fail so the breed book and the
+// unlock logic share one source of truth.
+export function breedCriteriaChecks(breedId, phenotype) {
+  const criteria = BREED_CRITERIA[breedId];
+  if (!criteria) return [];
+  return Object.entries(criteria).map(([field, allowed]) => ({
+    field,
+    label: CRITERIA_FIELD_LABELS[field] || field,
+    value: phenotype?.[field] ?? null,
+    allowed,
+    ok: criteriaMatches(phenotype, field, allowed),
+    text: `${CRITERIA_FIELD_LABELS[field] || field}: ${allowed.map(v => criteriaValueLabel(field, v)).join(' / ')}`,
+  }));
+}
+export function matchesBreedCriteria(breedId, phenotype) {
+  const checks = breedCriteriaChecks(breedId, phenotype);
+  return { matches: checks.length > 0 && checks.every(c => c.ok), checks };
+}
+export function qualifyingBreedForPhenotype(phenotype) {
+  for (const id of PURE_BREED_IDS) {
+    if (matchesBreedCriteria(id, phenotype).matches) return id;
+  }
+  return null;
+}
+
+// Deterministic reference genomes so the breed book always shows the same
+// canonical appearance for each breed.
+const BREED_REFERENCE_GENOMES = {
+  persian: { base: ['B', 'B'], pattern: ['s', 's'], white: ['W', 'W'], point: ['C', 'C'], dilute: ['D', 'D'], hair: ['l', 'l'], ear: ['R', 'R'], tail: ['P', 'P'], body: ['C', 'C'], eyes: ['amber', 'amber'] },
+  maine_coon: { base: ['B', 'b'], pattern: ['T', 'T'], white: ['w', 'w'], point: ['C', 'C'], dilute: ['D', 'D'], hair: ['l', 'l'], ear: ['T', 'T'], tail: ['P', 'P'], body: ['G', 'G'], eyes: ['green', 'amber'] },
+  siamese: { base: ['B', 'B'], pattern: ['s', 's'], white: ['w', 'w'], point: ['c', 'c'], dilute: ['D', 'D'], hair: ['S', 'S'], ear: ['P', 'P'], tail: ['L', 'L'], body: ['E', 'E'], eyes: ['blue', 'blue'] },
+  bengal: { base: ['O', 'B'], pattern: ['S', 'S'], white: ['w', 'w'], point: ['C', 'C'], dilute: ['D', 'D'], hair: ['S', 'S'], ear: ['P', 'P'], tail: ['L', 'L'], body: ['G', 'G'], eyes: ['green', 'amber'] },
+  british_shorthair: { base: ['B', 'B'], pattern: ['s', 's'], white: ['w', 'w'], point: ['C', 'C'], dilute: ['d', 'd'], hair: ['S', 'S'], ear: ['R', 'R'], tail: ['S', 'S'], body: ['C', 'C'], eyes: ['amber', 'amber'] },
+  ragdoll: { base: ['B', 'B'], pattern: ['s', 's'], white: ['W', 'w'], point: ['c', 'c'], dilute: ['D', 'D'], hair: ['l', 'l'], ear: ['P', 'P'], tail: ['P', 'P'], body: ['G', 'G'], eyes: ['blue', 'blue'] },
+  sphynx: { base: ['B', 'B'], pattern: ['s', 's'], white: ['w', 'w'], point: ['C', 'C'], dilute: ['D', 'D'], hair: ['h', 'h'], ear: ['P', 'P'], tail: ['L', 'L'], body: ['E', 'E'], eyes: ['green', 'green'] },
+  scottish_fold: { base: ['B', 'B'], pattern: ['T', 'T'], white: ['w', 'w'], point: ['C', 'C'], dilute: ['D', 'D'], hair: ['S', 'S'], ear: ['F', 'F'], tail: ['L', 'L'], body: ['C', 'C'], eyes: ['amber', 'amber'] },
+  turkish_angora: { base: ['B', 'B'], pattern: ['s', 's'], white: ['W', 'W'], point: ['C', 'C'], dilute: ['D', 'D'], hair: ['l', 'l'], ear: ['P', 'P'], tail: ['P', 'P'], body: ['E', 'E'], eyes: ['blue', 'amber'] },
+  norwegian_forest: { base: ['B', 'b'], pattern: ['T', 'T'], white: ['w', 'w'], point: ['C', 'C'], dilute: ['D', 'D'], hair: ['l', 'l'], ear: ['T', 'T'], tail: ['P', 'P'], body: ['S', 'S'], eyes: ['green', 'green'] },
+};
+export function breedReferencePhenotype(breedId) {
+  const genome = BREED_REFERENCE_GENOMES[breedId] || randomGenome();
+  return expressGenome(sanitizeGenome(genome), 'f', null);
+}
+export function breedReferenceCat(breedId) {
+  const phenotype = breedReferencePhenotype(breedId);
+  return { id: 'ref_' + breedId, breed: breedId, breedName: BREEDS[breedId]?.name || breedId, phenotype, special: null, sex: 'f' };
 }
 
 export function breedDisplayName(cat) {

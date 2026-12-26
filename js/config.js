@@ -323,6 +323,41 @@ export const BREEDS = {
 };
 export const PURE_BREED_IDS = Object.keys(BREEDS).filter(id => id !== 'mixed');
 
+// Chance that a newly arriving cat is a purebred (the rest arrive as mixed breed).
+export const PUREBRED_ARRIVAL_CHANCE = 0.27;
+
+// Defining traits for each pure breed. A kitten unlocks a breed achievement only
+// when its expressed phenotype satisfies EVERY criterion for that breed.
+export const BREED_CRITERIA = {
+  persian: { furLength: ['long'], earShape: ['round'], tailShape: ['plume'], bodyShape: ['cobby'] },
+  maine_coon: { furLength: ['long'], earShape: ['tuft'], tailShape: ['plume'], bodyShape: ['long'] },
+  siamese: { furLength: ['short'], pattern: ['colorpoint'], tailShape: ['long'], bodyShape: ['sleek'] },
+  bengal: { furLength: ['short'], pattern: ['spotted'], earShape: ['pointy'], tailShape: ['long'], bodyShape: ['long'] },
+  british_shorthair: { furLength: ['short'], earShape: ['round'], tailShape: ['short'], bodyShape: ['cobby'] },
+  ragdoll: { furLength: ['long'], pattern: ['colorpoint'], tailShape: ['plume'], bodyShape: ['long'], eyes: ['blue', 'lightblue'] },
+  sphynx: { furLength: ['hairless'], earShape: ['pointy'], tailShape: ['long'], bodyShape: ['sleek'] },
+  scottish_fold: { furLength: ['short'], earShape: ['fold'], tailShape: ['long'], bodyShape: ['cobby'] },
+  turkish_angora: { furLength: ['long'], earShape: ['pointy', 'tuft'], tailShape: ['plume'], bodyShape: ['sleek'] },
+  norwegian_forest: { furLength: ['long'], earShape: ['tuft'], tailShape: ['plume'], bodyShape: ['stocky'] },
+};
+
+// Reference coat/color variants shown in the breed achievement book.
+export const BREED_COAT_VARIANTS = {
+  persian: ['White', 'Cream', 'Orange tabby', 'Blue-gray', 'Golden'],
+  maine_coon: ['Brown tabby', 'Orange tabby', 'Black', 'Gray', 'White'],
+  siamese: ['Seal point', 'Chocolate point', 'Blue point', 'Lilac point', 'Flame point'],
+  bengal: ['Brown spotted', 'Orange spotted', 'Gray spotted', 'Silver spotted'],
+  british_shorthair: ['Blue-gray', 'Black', 'Chocolate', 'Cream', 'Orange'],
+  ragdoll: ['Seal point', 'Blue point', 'Lilac point', 'Flame point'],
+  sphynx: ['Black', 'Chocolate', 'Orange', 'Blue-gray', 'Cream'],
+  scottish_fold: ['Brown tabby', 'Black', 'Orange', 'Gray', 'Cream'],
+  turkish_angora: ['White', 'Black', 'Orange', 'Chocolate', 'Odd-eyed white'],
+  norwegian_forest: ['Brown tabby', 'Black', 'Orange', 'Gray', 'White'],
+};
+
+// Small deterministic shelter arrival / visitor helper constants.
+export const SHELTER_ARRIVAL_CHANCE = 0.38;
+
 export const CAT_NAMES = [
   'Pelusa', 'Luna', 'Milo', 'Mochi', 'Pepper', 'Clover', 'Sushi', 'Nori', 'Mango',
   'Pixel', 'Ziggy', 'Willow', 'Hazel', 'Ollie', 'Biscuit', 'Pumpkin', 'Sage', 'Tofu',

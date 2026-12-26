@@ -8,13 +8,14 @@ import {
   GROWTH_STAGE_IDS, GROWTH_STAGE_LABELS, clockParts, dayNumberAt, ageLabel, ageGroup,
   growthStageForAge, growthStageOf, isKittenStage, stageIndexForAge,
   ZONE_IDS, zoneBounds, clampToZone, SHELTER_BEDS, LITTER_BOXES, SHELTER_CARRIER,
-  SHELTER, nurseryBoxFor, HEAT_INTERVAL_SECONDS, HEAT_DURATION_SECONDS,
+  SHELTER, SHELTER_ENTRANCE, SHELTER_VISITOR_POINTS, ENTRANCES, VIEW_H, VIEW_W,
+  nurseryBoxFor, HEAT_INTERVAL_SECONDS, HEAT_DURATION_SECONDS,
   VISITOR_EVENT_INTERVAL, VISITOR_EVENT_FIRST_DAY,
   clamp, rnd, rndInt, pick, chance, uid, FUR_PALETTES,
 } from './config.js';
 import {
   sanitizeGenome, randomGenome, breedGenome, expressGenome, inheritGenome, childBreed,
-  breedDisplayName, randomPersonality, coatDescription, eyeDescription,
+  breedDisplayName, randomPersonality, coatDescription, eyeDescription, matchesBreedCriteria,
 } from './genetics.js';
 
 export const BB_GENOME = {
@@ -28,6 +29,53 @@ export function defaultResources() {
 }
 export function defaultUpgrades() {
   return { blankets: false, playCrate: false, fountain: false };
+}
+
+export function defaultAchievements() {
+  return { breeds: {} };
+}
+
+export function isCoherentPurebred(breedId, phenotype) {
+  if (!breedId || breedId === 'mixed' || !BREEDS[breedId]) return false;
+  return matchesBreedCriteria(breedId, phenotype).matches;
+}
+
+// Permanently records the first offspring that fully meets a breed's criteria.
+export function unlockBreedAchievement(state, breedId, cat, meta = {}) {
+  if (!BREEDS[breedId] || breedId === 'mixed') return null;
+  if (!state.achievements || typeof state.achievements !== 'object') state.achievements = defaultAchievements();
+  if (!state.achievements.breeds || typeof state.achievements.breeds !== 'object') state.achievements.breeds = {};
+  if (state.achievements.breeds[breedId]?.unlockedAt != null) return null;
+  const cp = clockParts(state.elapsed);
+  const entry = {
+    breedId,
+    breedName: BREEDS[breedId].name,
+    unlockedAt: state.elapsed,
+    day: cp.day,
+    time: cp.text,
+    catId: cat?.id || null,
+    catName: cat?.name || null,
+    motherName: meta.motherName || null,
+    fatherName: meta.fatherName || null,
+    litterId: meta.litterId || null,
+  };
+  state.achievements.breeds[breedId] = entry;
+  return entry;
+}
+
+export function unlockAchievementsForPhenotype(state, phenotype, cat = null, meta = {}) {
+  const unlocked = [];
+  for (const id of PURE_BREED_IDS) {
+    if (matchesBreedCriteria(id, phenotype).matches) {
+      const entry = unlockBreedAchievement(state, id, cat, meta);
+      if (entry) unlocked.push(entry);
+    }
+  }
+  return unlocked;
+}
+
+export function unlockedBreedCount(state) {
+  return PURE_BREED_IDS.reduce((n, id) => n + (state.achievements?.breeds?.[id] ? 1 : 0), 0);
 }
 
 export function defaultShelterState() {
@@ -67,6 +115,7 @@ export function makeCat(opts = {}) {
   const sex = opts.sex === 'm' ? 'm' : opts.sex === 'f' ? 'f' : chance(0.5) ? 'f' : 'm';
   const special = opts.special || null;
   const phenotype = expressGenome(genome, sex, special);
+  const purebred = breed !== 'mixed' && matchesBreedCriteria(breed, phenotype).matches;
   const ageDays = opts.ageDays ?? rnd(120, 700);
   const personality = opts.personality || randomPersonality(breed);
   const id = opts.id || uid('cat');
@@ -79,6 +128,7 @@ export function makeCat(opts = {}) {
     name: opts.name || pick(CAT_NAMES),
     sex, breed, breedName: breedDisplayName({ breed, phenotype }),
     genome, phenotype, special,
+    purebred, purebredBreed: purebred ? breed : null,
     gen: opts.gen ?? 0,
     ageDays,
     birthDay,
@@ -159,7 +209,10 @@ export function createRecordFromCat(cat, state) {
     sex: cat.sex,
     breed: cat.breed,
     breedName: cat.breedName,
+    purebred: !!cat.purebred,
+    purebredBreed: cat.purebredBreed || null,
     gen: cat.gen,
+    zone: cat.zone || 'alley',
     ageDays: cat.ageDays,
     birthDay: cat.birthDay,
     birthAt: cat.birthAt ?? null,
@@ -203,7 +256,10 @@ export function syncRecord(state, cat) {
   record.sex = cat.sex;
   record.breed = cat.breed;
   record.breedName = cat.breedName;
+  record.purebred = !!cat.purebred;
+  record.purebredBreed = cat.purebredBreed || null;
   record.gen = cat.gen;
+  record.zone = cat.zone || 'alley';
   record.ageDays = cat.ageDays;
   record.birthDay = cat.birthDay;
   record.birthAt = cat.birthAt ?? record.birthAt ?? null;
@@ -264,6 +320,7 @@ export function addCat(state, cat, relations = true) {
 export function archiveAdoption(state, cat, visitor) {
   const rec = syncRecord(state, cat);
   const cp = clockParts(state.elapsed);
+  rec.zone = cat.zone || rec.zone || 'alley';
   rec.status = 'adopted';
   rec.adoptedAt = cp.text;
   rec.adoptedDay = state.day;
@@ -294,7 +351,7 @@ export function archiveAdoption(state, cat, visitor) {
   rec.arrivalHistory = Array.isArray(rec.arrivalHistory) ? rec.arrivalHistory : [];
   rec.arrivalHistory.push({
     type: 'adopted', day: rec.adoptedDay, time: rec.adoptedAt, at: state.elapsed,
-    text: `Left the alley and was adopted by ${visitor.name} ${visitor.familyName}.`,
+    text: `Left the ${rec.zone === 'shelter' ? 'shelter' : 'alley'} and was adopted by ${visitor.name} ${visitor.familyName}.`,
   });
   rec.coat = coatDescription(cat);
   rec.eyes = eyeDescription(cat);
@@ -323,6 +380,7 @@ export function archiveFoster(state, cat, meta = {}) {
     entryOrigin: meta.entryOrigin || 'arrival decision',
   };
   syncRecord(state, cat);
+  rec.zone = cat.zone || rec.zone || 'alley';
   rec.status = 'foster';
   rec.fosteredAt = cp.text;
   rec.fosteredAtDay = cp.day;
@@ -486,6 +544,7 @@ function baseState() {
     shelter: defaultShelterState(),
     resources: defaultResources(),
     upgrades: defaultUpgrades(),
+    achievements: defaultAchievements(),
     logs: [],
     notifications: [],
     nextArrivalAt: 14,
@@ -700,7 +759,18 @@ function normalizeShelter(raw) {
 
 function normalizeVisitor(raw, state) {
   if (!raw || typeof raw !== 'object') return null;
-  const entrance = { x: 330, y: 394, inside: { x: 330, y: 342 } };
+  // Legacy visitors (saved before Zone 2 existed) always belong to the Alley.
+  const zone = raw.zone === 'shelter' ? 'shelter' : 'alley';
+  const alleyEntrance = ENTRANCES.find(e => e.id === raw.entranceId) || ENTRANCES[0];
+  const entrance = zone === 'shelter' ? SHELTER_ENTRANCE : alleyEntrance;
+  const inside = zone === 'shelter'
+    ? { x: entrance.inside.x, y: entrance.inside.y }
+    : entrance.inside;
+  const defaultExit = zone === 'shelter'
+    ? { x: SHELTER_ENTRANCE.x, y: VIEW_H + 34 }
+    : entrance.id === 'west' ? { x: -36, y: 286 }
+      : entrance.id === 'east' ? { x: VIEW_W + 36, y: 232 }
+        : { x: 432, y: VIEW_H + 34 };
   const styleChoices = ['short', 'bob', 'long', 'bun', 'cap'];
   const accessoryChoices = ['none', 'scarf', 'glasses', 'bag', 'hat'];
   const appearance = raw.appearance && typeof raw.appearance === 'object' ? {
@@ -714,6 +784,11 @@ function normalizeVisitor(raw, state) {
   const validStates = ['enter', 'browse', 'observe', 'waiting', 'approach', 'crouch', 'pet', 'leave'];
   const targetCatId = raw.targetCatId || null;
   const stateName = validStates.includes(raw.state) ? raw.state : 'browse';
+  const defaultObserve = zone === 'shelter'
+    ? (SHELTER_VISITOR_POINTS[0] || { x: 302, y: 286 })
+    : { x: 338, y: 222 };
+  const observePoint = raw.observePoint && Number.isFinite(raw.observePoint.x) && Number.isFinite(raw.observePoint.y)
+    ? raw.observePoint : defaultObserve;
   return {
     id: raw.id || uid('visitor'),
     name: raw.name || 'Alex',
@@ -725,13 +800,14 @@ function normalizeVisitor(raw, state) {
       eye: pref.eye || 'any', trait: pref.trait || 'any',
     },
     preferenceText: raw.preferenceText || 'any age',
-    entranceId: raw.entranceId || 'shelter-door',
-    exitTarget: raw.exitTarget || { x: 330, y: 420 },
+    zone,
+    entranceId: zone === 'shelter' ? SHELTER_ENTRANCE.id : (raw.entranceId && ENTRANCES.some(e => e.id === raw.entranceId) ? raw.entranceId : alleyEntrance.id),
+    exitTarget: raw.exitTarget && Number.isFinite(raw.exitTarget.x) ? raw.exitTarget : defaultExit,
     x: Number.isFinite(raw.x) ? raw.x : entrance.x,
     y: Number.isFinite(raw.y) ? raw.y : entrance.y,
-    facing: Number.isFinite(raw.facing) ? raw.facing : -Math.PI / 2,
+    facing: Number.isFinite(raw.facing) ? raw.facing : Math.atan2(inside.y - entrance.y, inside.x - entrance.x),
     dir: raw.dir === -1 ? -1 : 1,
-    observePoint: raw.observePoint && Number.isFinite(raw.observePoint.x) ? raw.observePoint : { x: 302, y: 286 },
+    observePoint,
     state: stateName,
     timer: Number.isFinite(raw.timer) ? raw.timer : 0,
     targetCatId,
@@ -740,7 +816,6 @@ function normalizeVisitor(raw, state) {
     moving: false, crouch: raw.crouch ? 1 : 0,
     adopting: !!raw.adopting, rejected: !!raw.rejected,
     bubble: null, bubbleTimer: 0,
-    zone: 'shelter',
     eventId: raw.eventId || null,
     inspectedCount: Number.isFinite(raw.inspectedCount) ? raw.inspectedCount : 0,
     browseLeft: Number.isFinite(raw.browseLeft) ? raw.browseLeft : 2,
@@ -765,6 +840,26 @@ export function normalizeState(raw) {
   state.resources.foodBags = Math.max(0, state.resources.foodBags ?? 0);
   state.resources.money = Math.max(0, state.resources.money ?? 0);
   state.upgrades = { ...defaultUpgrades(), ...(raw.upgrades || {}) };
+  const rawAchievements = raw.achievements && typeof raw.achievements === 'object' ? raw.achievements : {};
+  const rawBreeds = rawAchievements.breeds && typeof rawAchievements.breeds === 'object' ? rawAchievements.breeds : {};
+  const breedAchievements = {};
+  for (const id of PURE_BREED_IDS) {
+    const e = rawBreeds[id];
+    if (!e || typeof e !== 'object' || e.unlockedAt == null) continue;
+    breedAchievements[id] = {
+      breedId: id,
+      breedName: BREEDS[id].name,
+      unlockedAt: Number.isFinite(e.unlockedAt) ? e.unlockedAt : 0,
+      day: Number.isFinite(e.day) ? e.day : 1,
+      time: e.time || '18:00',
+      catId: e.catId || null,
+      catName: e.catName || null,
+      motherName: e.motherName || null,
+      fatherName: e.fatherName || null,
+      litterId: e.litterId || null,
+    };
+  }
+  state.achievements = { breeds: breedAchievements };
   state.records = raw.records && typeof raw.records === 'object' ? raw.records : {};
   state.cats = raw.cats.filter(c => c && c.id).map(c => normalizeCat(c, state));
   for (const cat of state.cats) {
