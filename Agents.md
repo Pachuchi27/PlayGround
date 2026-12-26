@@ -119,3 +119,14 @@
 
 - Test entering and leaving the shelter, carrier arrivals, multiple visitors per five-day event, all three player visitor decisions, adoption of only the selected cat, litter-box use and cleaning, outside accidents and click-training, cat fights and cooldowns, and persistence after save/load.
 - Preserve all existing Cat World features, Android compatibility preparation, and OMGithub workflow.
+
+### Shelter interior: updated house design and enrichment
+
+- Update the Zone 2 shelter's visual environment to look like a cozy house interior viewed from directly above: warm wooden floorboards and clean white walls. Keep the room readable as a top-down pixel-art space and preserve clear paths for cats and visitors.
+- Include a comfortable sofa as a prominent piece of furniture. Cats may rest or nap on it when appropriate, with simple readable idle/rest animations.
+- Add a cat climbing tree/scratching tower (a multi-level cat tree with scratching posts and platforms), not a human-scale skyscraper. Cats should be able to approach it, scratch it, climb or perch on it where the existing movement/rendering system allows.
+- Add a dedicated cat bathroom area with litter trays/boxes. Cats can autonomously visit and use them, and the player can click/tap to clean them as described above.
+- Add catnip as an interactive enrichment item, such as a small catnip plant or toy. Cats may approach it, sniff, rub against it, or play nearby for a short configurable period, with a playful but restrained animation/state.
+- Keep furniture, cat tree, bathroom, litter trays, and catnip visually distinct and clickable. Ensure hitboxes match their visible positions and do not block cat navigation, visitor movement, or access to other objects.
+- Use a coherent warm, domestic palette: natural wood tones, white walls, and comfortable furniture colors. Do not turn the shelter into an outdoor yard or retain a generic empty-room placeholder.
+- Verify the new house layout at desktop and mobile sizes, including object interaction, cat pathfinding, visitor browsing, and unobstructed camera/UI.
