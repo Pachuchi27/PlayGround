@@ -46,33 +46,47 @@ export const clampToZone = (zone, x, y) => {
   return { x: clamp(x, b.x1, b.x2), y: clamp(y, b.y1, b.y2) };
 };
 
+// Cozy shelter interior furniture, bathroom corner, carrier and enrichment.
+export const SHELTER_SOFA = { id: 'shelter-sofa', name: 'cozy sofa', x: 142, y: 188, w: 104, h: 58 };
+export const SHELTER_CAT_TREE = {
+  id: 'shelter-cat-tree', name: 'cat climbing tree', x: 520, y: 204, w: 76, h: 108,
+  perch: { x: 520, y: 184 }, scratch: { x: 484, y: 238 },
+};
+export const SHELTER_BATHROOM = { x: 80, y: 288, w: 168, h: 88 };
+export const SHELTER_CATNIP = {
+  id: 'shelter-catnip', name: 'catnip plant', x: 558, y: 340, r: 24,
+};
+export const CATNIP = {
+  sniffMin: 2.2, sniffMax: 3.5, rubChance: 0.62, rubMin: 2.4, rubMax: 3.8,
+  cooldownMin: 18, cooldownMax: 36, boredomRelief: 36, lonelinessRelief: 18,
+};
 export const SHELTER_BOWLS = {
-  food: { id: 'shelter-food', name: 'shelter food bowl', x: 196, y: 348, r: 28 },
-  water: { id: 'shelter-water', name: 'shelter water bowl', x: 256, y: 358, r: 28 },
+  food: { id: 'shelter-food', name: 'shelter food bowl', x: 384, y: 356, r: 28 },
+  water: { id: 'shelter-water', name: 'shelter water bowl', x: 430, y: 364, r: 28 },
 };
 export const zoneBowls = zone => zone === 'shelter' ? SHELTER_BOWLS : BOWLS;
 
 export const SHELTER_BEDS = [
-  { id: 'shelter-bed-window', name: 'window cushion', x: 520, y: 188, cap: 2 },
-  { id: 'shelter-bed-basket', name: 'woven basket', x: 128, y: 194, cap: 2 },
-  { id: 'shelter-bed-perch', name: 'cat tree perch', x: 550, y: 312, cap: 1 },
+  { id: 'shelter-sofa', name: 'sofa cushions', x: 142, y: 196, cap: 2 },
+  { id: 'shelter-bed-basket', name: 'woven window basket', x: 396, y: 184, cap: 2 },
+  { id: 'shelter-bed-perch', name: 'cat tree perch', x: 520, y: 184, cap: 1 },
 ];
 export const SHELTER_TOYS = [
-  { id: 'feather-wand', name: 'feather wand toy', x: 402, y: 214 },
-  { id: 'crinkle-ball', name: 'crinkle ball', x: 304, y: 276 },
-  { id: 'play-tunnel', name: 'play tunnel', x: 438, y: 344 },
+  { id: 'feather-wand', name: 'feather wand toy', x: 310, y: 280 },
+  { id: 'crinkle-ball', name: 'crinkle ball', x: 404, y: 282 },
+  { id: 'play-tunnel', name: 'play tunnel', x: 286, y: 302 },
 ];
 export const LITTER_BOXES = [
-  { id: 'litter-box-1', name: 'litter box', x: 114, y: 318, w: 54, h: 34 },
-  { id: 'litter-box-2', name: 'corner litter box', x: 218, y: 214, w: 46, h: 30 },
+  { id: 'litter-box-1', name: 'litter box', x: 122, y: 334, w: 50, h: 32 },
+  { id: 'litter-box-2', name: 'corner litter box', x: 194, y: 334, w: 46, h: 30 },
 ];
-export const SHELTER_CARRIER = { id: 'shelter-carrier', name: 'pet carrier', x: 330, y: 362 };
+export const SHELTER_CARRIER = { id: 'shelter-carrier', name: 'pet carrier', x: 270, y: 358 };
 export const SHELTER_ENTRANCE = {
   id: 'shelter-door', name: 'shelter door', x: 330, y: 394,
-  inside: { x: 330, y: 342 }, exit: { x: 330, y: 414 },
+  inside: { x: 330, y: 338 }, exit: { x: 330, y: 414 },
 };
 export const SHELTER_VISITOR_POINTS = [
-  { x: 302, y: 286 }, { x: 372, y: 250 }, { x: 450, y: 292 }, { x: 238, y: 274 }, { x: 492, y: 240 },
+  { x: 294, y: 292 }, { x: 358, y: 252 }, { x: 430, y: 296 }, { x: 246, y: 270 }, { x: 468, y: 232 },
 ];
 
 // Litter box / accident tuning.
