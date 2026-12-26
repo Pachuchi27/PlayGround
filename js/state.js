@@ -7,6 +7,9 @@ import {
   SAVE_KEY, MAX_LOG, DAY_SECONDS, WORLD_DAY_SECONDS, NURSERY_BOX, PREGNANCY_SECONDS, KITTEN_ADULT_DAYS,
   GROWTH_STAGE_IDS, GROWTH_STAGE_LABELS, clockParts, dayNumberAt, ageLabel, ageGroup,
   growthStageForAge, growthStageOf, isKittenStage, stageIndexForAge,
+  ZONE_IDS, zoneBounds, clampToZone, SHELTER_BEDS, LITTER_BOXES, SHELTER_CARRIER,
+  SHELTER, nurseryBoxFor, HEAT_INTERVAL_SECONDS, HEAT_DURATION_SECONDS,
+  VISITOR_EVENT_INTERVAL, VISITOR_EVENT_FIRST_DAY,
   clamp, rnd, rndInt, pick, chance, uid, FUR_PALETTES,
 } from './config.js';
 import {
@@ -25,6 +28,17 @@ export function defaultResources() {
 }
 export function defaultUpgrades() {
   return { blankets: false, playCrate: false, fountain: false };
+}
+
+export function defaultShelterState() {
+  return {
+    litterBoxes: LITTER_BOXES.map(b => ({
+      id: b.id, name: b.name, x: b.x, y: b.y, w: b.w, h: b.h,
+      waste: 0, cleanliness: 100, lastCleanedAt: 0,
+    })),
+    messes: [],
+    toyPulses: {},
+  };
 }
 
 export function defaultAnim() {
@@ -87,6 +101,15 @@ export function makeCat(opts = {}) {
     adoptionAttempts: Array.isArray(opts.adoptionAttempts) ? opts.adoptionAttempts : [],
     arrivalHistory: Array.isArray(opts.arrivalHistory) ? opts.arrivalHistory : [],
     nurseCooldown: opts.nurseCooldown ?? 0,
+    fightCooldown: opts.fightCooldown ?? 0,
+    litterTraining: clamp(Number.isFinite(opts.litterTraining) ? opts.litterTraining : 0, 0, 1),
+    accidentCooldown: opts.accidentCooldown ?? 0,
+    toiletCooldown: opts.toiletCooldown ?? rnd(8, 24),
+    heat: opts.heat || null,
+    nextHeatAt: Number.isFinite(opts.nextHeatAt) ? opts.nextHeatAt : null,
+    heatPursuitCooldown: opts.heatPursuitCooldown ?? 0,
+    heatLastTargetId: opts.heatLastTargetId || null,
+    zone: ZONE_IDS.includes(opts.zone) ? opts.zone : 'alley',
     personality,
     origin: opts.origin || 'stray',
     arrivedAtDay: opts.arrivedAtDay ?? 1,
@@ -448,9 +471,10 @@ export function createMice() {
 
 function baseState() {
   return {
-    version: 1,
+    version: 2,
     elapsed: 0,
     day: 1,
+    zone: 'alley',
     cats: [],
     records: {},
     litters: {},
@@ -459,13 +483,16 @@ function baseState() {
     mice: [],
     donations: [],
     visitors: [],
+    shelter: defaultShelterState(),
     resources: defaultResources(),
     upgrades: defaultUpgrades(),
     logs: [],
     notifications: [],
     nextArrivalAt: 14,
     nextDonationAt: 3.2,
-    nextVisitorAt: 30,
+    nextVisitorAt: DAY_SECONDS * (VISITOR_EVENT_FIRST_DAY - 1),
+    nextVisitorEventAt: DAY_SECONDS * (VISITOR_EVENT_FIRST_DAY - 1),
+    nextConflictCheckAt: 6,
     selectedId: null,
     born: 0,
     hunts: 0,
@@ -493,10 +520,33 @@ export function initialState() {
 }
 
 function normalizeNeeds(n) {
-  const def = { hunger: 35, thirst: 35, fatigue: 25, boredom: 35, loneliness: 30, libido: 20 };
+  const def = { hunger: 35, thirst: 35, fatigue: 25, boredom: 35, loneliness: 30, libido: 20, bladder: 24 };
   const out = {};
   for (const k of Object.keys(def)) out[k] = clamp(Number.isFinite(n?.[k]) ? n[k] : def[k], 0, 100);
   return out;
+}
+
+function normalizeHeat(raw, cat, state) {
+  const adult = growthStageForAge(cat.ageDays) === 'adult';
+  if (!adult || cat.sex !== 'f') return null;
+  let heat = raw && typeof raw === 'object' ? {
+    active: !!raw.active,
+    startedAt: Number.isFinite(raw.startedAt) ? raw.startedAt : null,
+    endsAt: Number.isFinite(raw.endsAt) ? raw.endsAt : null,
+  } : null;
+  if (heat && heat.active && (!Number.isFinite(heat.endsAt) || state.elapsed >= heat.endsAt)) {
+    heat = null;
+  }
+  return heat;
+}
+
+function defaultNextHeatAt(cat, state) {
+  // Spread cycles independently using a stable per-cat offset.
+  let hash = 0;
+  for (const ch of String(cat.id)) hash = (hash * 31 + ch.charCodeAt(0)) >>> 0;
+  const offset = (hash % 1000) / 1000 * HEAT_INTERVAL_SECONDS;
+  const first = state.elapsed + Math.min(HEAT_INTERVAL_SECONDS, 12 + offset);
+  return first;
 }
 
 function normalizePregnancy(raw, state) {
@@ -551,6 +601,9 @@ export function normalizeCat(raw, state) {
       day: birthDay, time: clockParts(birthAt).text, at: birthAt,
     });
   }
+  const zone = ZONE_IDS.includes(raw.zone) ? raw.zone : 'alley';
+  const fallbackPos = zone === 'shelter' ? { x: rnd(SHELTER.x1 + 30, SHELTER.x2 - 30), y: rnd(SHELTER.y1 + 30, SHELTER.y2 - 30) } : { x: 250, y: 250 };
+  const pos = clampToZone(zone, Number.isFinite(raw.x) ? raw.x : fallbackPos.x, Number.isFinite(raw.y) ? raw.y : fallbackPos.y);
   const cat = makeCat({
     ...raw,
     id: raw.id || uid('cat'),
@@ -568,8 +621,17 @@ export function normalizeCat(raw, state) {
     pregnancy: normalizePregnancy(raw.pregnancy, state),
     personality: raw.personality || randomPersonality(breed),
     origin: raw.origin || 'stray',
-    x: clamp(Number.isFinite(raw.x) ? raw.x : 250, 20, 620),
-    y: clamp(Number.isFinite(raw.y) ? raw.y : 250, 110, 395),
+    zone,
+    x: pos.x,
+    y: pos.y,
+    fightCooldown: Number.isFinite(raw.fightCooldown) ? Math.max(0, raw.fightCooldown) : 0,
+    litterTraining: Number.isFinite(raw.litterTraining) ? raw.litterTraining : 0,
+    accidentCooldown: Number.isFinite(raw.accidentCooldown) ? Math.max(0, raw.accidentCooldown) : 0,
+    toiletCooldown: Number.isFinite(raw.toiletCooldown) ? Math.max(0, raw.toiletCooldown) : rnd(8, 24),
+    heat: null,
+    nextHeatAt: Number.isFinite(raw.nextHeatAt) ? raw.nextHeatAt : null,
+    heatPursuitCooldown: Number.isFinite(raw.heatPursuitCooldown) ? Math.max(0, raw.heatPursuitCooldown) : 0,
+    heatLastTargetId: raw.heatLastTargetId || null,
   });
   cat.phenotype = phenotype;
   cat.breedName = breedDisplayName(cat);
@@ -586,14 +648,16 @@ export function normalizeCat(raw, state) {
   cat.adoptionHistory = Array.isArray(raw.adoptionHistory) ? raw.adoptionHistory : [];
   cat.adoptionAttempts = Array.isArray(raw.adoptionAttempts) ? raw.adoptionAttempts : [];
   cat.arrivalHistory = Array.isArray(raw.arrivalHistory) ? raw.arrivalHistory : [];
+  cat.heat = normalizeHeat(raw.heat, cat, state);
+  if (!Number.isFinite(cat.nextHeatAt)) cat.nextHeatAt = defaultNextHeatAt(cat, state);
   if (cat.pregnancy) {
     cat.pregnancy.progress = clamp((state.elapsed - cat.pregnancy.conceivedAt) / PREGNANCY_SECONDS, 0, 1);
   }
-  if (['adopt_wait', 'pet', 'adopt_follow', 'mating', 'mate_approach', 'pet_visitor', 'go_nurse', 'nursing', 'follow_parent', 'nursery_newborn'].includes(cat.action)) {
+  if (['adopt_wait', 'pet', 'adopt_follow', 'mating', 'mate_approach', 'pet_visitor', 'go_nurse', 'nursing', 'follow_parent', 'nursery_newborn', 'use_litter', 'outside_accident', 'go_litter', 'go_accident', 'heat_pursue'].includes(cat.action)) {
     cat.action = 'idle'; cat.actionTimer = rnd(0.5, 1.5); cat.targetId = null;
   }
   if (growthStage === 'newborn') {
-    const box = NURSERY_BOX;
+    const box = nurseryBoxFor(zone);
     cat.action = 'nursery_newborn'; cat.actionTimer = rnd(1, 2.5); cat.targetId = null;
     if (!Number.isFinite(raw.x) || !Number.isFinite(raw.y)) {
       cat.x = box.x; cat.y = box.y - 4;
@@ -601,8 +665,10 @@ export function normalizeCat(raw, state) {
   } else if (raw.litterId && growthStage !== 'adult' && cat.birthAt != null) {
     // A saved kitten that already left the nursery starts from a sensible spot.
     if (!Number.isFinite(raw.x) || !Number.isFinite(raw.y)) {
-      cat.x = clamp(NURSERY_BOX.x + rnd(-26, 26), 40, 600);
-      cat.y = clamp(NURSERY_BOX.y + rnd(18, 42), 130, 378);
+      const box = nurseryBoxFor(zone);
+      const b = zoneBounds(zone);
+      cat.x = clamp(box.x + rnd(-26, 26), b.x1, b.x2);
+      cat.y = clamp(box.y + rnd(18, 42), b.y1, b.y2);
     }
   }
   if (!cat.action) { cat.action = 'idle'; cat.actionTimer = 1; }
@@ -614,13 +680,85 @@ export function normalizeCat(raw, state) {
   return cat;
 }
 
+function normalizeShelter(raw) {
+  const base = defaultShelterState();
+  if (!raw || typeof raw !== 'object') return base;
+  const byId = new Map((Array.isArray(raw.litterBoxes) ? raw.litterBoxes : []).filter(b => b && b.id).map(b => [b.id, b]));
+  base.litterBoxes = base.litterBoxes.map(def => {
+    const saved = byId.get(def.id) || {};
+    const waste = clamp(Math.round(Number.isFinite(saved.waste) ? saved.waste : 0), 0, 5);
+    const cleanliness = clamp(Number.isFinite(saved.cleanliness) ? saved.cleanliness : 100 - waste * 24, 0, 100);
+    return { ...def, waste, cleanliness, lastCleanedAt: Number.isFinite(saved.lastCleanedAt) ? saved.lastCleanedAt : 0 };
+  });
+  base.messes = (Array.isArray(raw.messes) ? raw.messes : []).filter(m => m && Number.isFinite(m.x) && Number.isFinite(m.y)).map((m, i) => ({
+    id: m.id || 'mess_' + i, x: m.x, y: m.y, catId: m.catId || null,
+    createdAt: Number.isFinite(m.createdAt) ? m.createdAt : 0, zone: 'shelter',
+  }));
+  base.toyPulses = raw.toyPulses && typeof raw.toyPulses === 'object' ? { ...raw.toyPulses } : {};
+  return base;
+}
+
+function normalizeVisitor(raw, state) {
+  if (!raw || typeof raw !== 'object') return null;
+  const entrance = { x: 330, y: 394, inside: { x: 330, y: 342 } };
+  const styleChoices = ['short', 'bob', 'long', 'bun', 'cap'];
+  const accessoryChoices = ['none', 'scarf', 'glasses', 'bag', 'hat'];
+  const appearance = raw.appearance && typeof raw.appearance === 'object' ? {
+    skin: raw.appearance.skin || '#e4b594', hair: raw.appearance.hair || '#5a3a27',
+    shirt: raw.appearance.shirt || '#6f9c8e', pants: raw.appearance.pants || '#3f5263',
+    hairStyle: styleChoices.includes(raw.appearance.hairStyle) ? raw.appearance.hairStyle : 'short',
+    accessory: accessoryChoices.includes(raw.appearance.accessory) ? raw.appearance.accessory : 'none',
+  } : { skin: '#e4b594', hair: '#5a3a27', shirt: '#6f9c8e', pants: '#3f5263', hairStyle: 'short', accessory: 'none' };
+  const pref = raw.pref && typeof raw.pref === 'object' ? raw.pref : {};
+  const personality = raw.personality && raw.personality.label ? raw.personality : { id: 'gentle', label: 'Gentle soul', icon: '🌷', blurb: 'Speaks softly and lets cats come to them.' };
+  const validStates = ['enter', 'browse', 'observe', 'waiting', 'approach', 'crouch', 'pet', 'leave'];
+  const targetCatId = raw.targetCatId || null;
+  const stateName = validStates.includes(raw.state) ? raw.state : 'browse';
+  return {
+    id: raw.id || uid('visitor'),
+    name: raw.name || 'Alex',
+    familyName: raw.familyName || 'Rivera',
+    personality,
+    appearance,
+    pref: {
+      age: pref.age || 'any', breed: pref.breed || 'any', color: pref.color || 'any',
+      eye: pref.eye || 'any', trait: pref.trait || 'any',
+    },
+    preferenceText: raw.preferenceText || 'any age',
+    entranceId: raw.entranceId || 'shelter-door',
+    exitTarget: raw.exitTarget || { x: 330, y: 420 },
+    x: Number.isFinite(raw.x) ? raw.x : entrance.x,
+    y: Number.isFinite(raw.y) ? raw.y : entrance.y,
+    facing: Number.isFinite(raw.facing) ? raw.facing : -Math.PI / 2,
+    dir: raw.dir === -1 ? -1 : 1,
+    observePoint: raw.observePoint && Number.isFinite(raw.observePoint.x) ? raw.observePoint : { x: 302, y: 286 },
+    state: stateName,
+    timer: Number.isFinite(raw.timer) ? raw.timer : 0,
+    targetCatId,
+    matchScore: Number.isFinite(raw.matchScore) ? raw.matchScore : 0,
+    walkPhase: Number.isFinite(raw.walkPhase) ? raw.walkPhase : 0,
+    moving: false, crouch: raw.crouch ? 1 : 0,
+    adopting: !!raw.adopting, rejected: !!raw.rejected,
+    bubble: null, bubbleTimer: 0,
+    zone: 'shelter',
+    eventId: raw.eventId || null,
+    inspectedCount: Number.isFinite(raw.inspectedCount) ? raw.inspectedCount : 0,
+    browseLeft: Number.isFinite(raw.browseLeft) ? raw.browseLeft : 2,
+    browseCatId: raw.browseCatId || null,
+    browsePos: raw.browsePos || null,
+    rejectedCatIds: Array.isArray(raw.rejectedCatIds) ? raw.rejectedCatIds : [],
+  };
+}
+
 export function normalizeState(raw) {
   const base = baseState();
   if (!raw || typeof raw !== 'object' || !Array.isArray(raw.cats)) return null;
   const state = { ...base, ...raw };
-  state.version = 1;
+  state.version = 2;
   state.elapsed = Number.isFinite(raw.elapsed) ? Math.max(0, raw.elapsed) : 0;
   state.day = dayNumberAt(state.elapsed);
+  state.zone = ZONE_IDS.includes(raw.zone) ? raw.zone : 'alley';
+  state.shelter = normalizeShelter(raw.shelter);
   state.resources = { ...defaultResources(), ...(raw.resources || {}) };
   state.resources.foodBowl = clamp(state.resources.foodBowl ?? 0, 0, 100);
   state.resources.waterBowl = clamp(state.resources.waterBowl ?? 0, 0, 100);
@@ -732,6 +870,12 @@ export function normalizeState(raw) {
     let cat;
     try { cat = normalizeCat(p.cat, state); } catch (e) { cat = null; }
     if (!cat) return null;
+    const zone = ZONE_IDS.includes(p.zone) ? p.zone : 'alley';
+    cat.zone = zone;
+    if (zone === 'shelter') {
+      cat.x = SHELTER_CARRIER.x + rnd(-4, 4);
+      cat.y = SHELTER_CARRIER.y - 4 + rnd(-2, 2);
+    }
     cat.action = 'arrival'; cat.actionTimer = 8;
     cat.moving = false;
     return {
@@ -741,7 +885,8 @@ export function normalizeState(raw) {
       originId: p.originId || cat.origin || 'stray',
       originLabel: p.originLabel || ORIGINS.find(o => o.id === cat.origin)?.label || 'Stray cat',
       originText: p.originText || '',
-      entranceId: p.entranceId || 'west',
+      entranceId: p.entranceId || (zone === 'shelter' ? 'shelter-door' : 'west'),
+      zone,
       condition: p.condition || describeCondition(cat, p.originId || cat.origin),
       queuedAt: Number.isFinite(p.queuedAt) ? p.queuedAt : state.elapsed,
       groupId: p.groupId || null,
@@ -762,13 +907,31 @@ export function normalizeState(raw) {
     walkPhase: Number.isFinite(m.walkPhase) ? m.walkPhase : rnd(0, 6),
   })) : createMice();
   state.donations = Array.isArray(raw.donations) ? raw.donations.filter(d => d && ['food', 'money'].includes(d.type)) : [];
-  state.visitors = [];
+  state.visitors = (Array.isArray(raw.visitors) ? raw.visitors : [])
+    .map(v => normalizeVisitor(v, state))
+    .filter(Boolean)
+    .filter(v => !v.targetCatId || state.cats.some(c => c.id === v.targetCatId));
   state.logs = Array.isArray(raw.logs) ? raw.logs.slice(0, MAX_LOG) : [];
   state.nextArrivalAt = Number.isFinite(raw.nextArrivalAt) ? raw.nextArrivalAt : state.elapsed + 8;
   if (state.nextArrivalAt < state.elapsed) state.nextArrivalAt = state.elapsed + rnd(5, 12);
   state.nextDonationAt = Number.isFinite(raw.nextDonationAt) ? raw.nextDonationAt : state.elapsed + rnd(3, 8);
   if (state.nextDonationAt < state.elapsed) state.nextDonationAt = state.elapsed + rnd(3, 8);
-  state.nextVisitorAt = state.elapsed + rnd(24, 40);
+  // Migrate legacy visitor timers to the five-day shelter event schedule.
+  let nextEvent = Number.isFinite(raw.nextVisitorEventAt) ? raw.nextVisitorEventAt : null;
+  if (nextEvent == null) {
+    const first = DAY_SECONDS * (VISITOR_EVENT_FIRST_DAY - 1);
+    const intervals = Math.max(0, Math.ceil((state.elapsed - first) / VISITOR_EVENT_INTERVAL));
+    nextEvent = first + intervals * VISITOR_EVENT_INTERVAL;
+    if (nextEvent <= state.elapsed) nextEvent += VISITOR_EVENT_INTERVAL;
+  }
+  if (nextEvent < state.elapsed) {
+    nextEvent = state.elapsed + VISITOR_EVENT_INTERVAL - ((state.elapsed - (DAY_SECONDS * (VISITOR_EVENT_FIRST_DAY - 1))) % VISITOR_EVENT_INTERVAL || VISITOR_EVENT_INTERVAL);
+    if (nextEvent <= state.elapsed) nextEvent = state.elapsed + VISITOR_EVENT_INTERVAL;
+  }
+  state.nextVisitorEventAt = nextEvent;
+  state.nextVisitorAt = nextEvent;
+  state.nextConflictCheckAt = Number.isFinite(raw.nextConflictCheckAt) ? raw.nextConflictCheckAt : state.elapsed + rnd(4, 9);
+  if (state.nextConflictCheckAt < state.elapsed) state.nextConflictCheckAt = state.elapsed + rnd(4, 9);
   state.selectedId = state.cats.some(c => c.id === raw.selectedId) ? raw.selectedId : null;
   state.born = Number.isFinite(raw.born) ? raw.born : 0;
   state.hunts = Number.isFinite(raw.hunts) ? raw.hunts : 0;
@@ -792,7 +955,7 @@ export function serializeState(state) {
   for (const cat of state.cats) syncRecord(state, cat);
   const copy = {
     ...state,
-    visitors: [],
+    visitors: (state.visitors || []).map(v => ({ ...v, bubble: null, bubbleTimer: 0, moving: false })),
     fosterTrips: [],
     cats: state.cats.map(c => ({ ...c, bubble: null, bubbleTimer: 0 })),
     pendingArrivals: (state.pendingArrivals || []).map(p => ({
@@ -839,7 +1002,8 @@ export function createKitten(state, mom, dad, opts = {}) {
   const litterId = opts.litterId || null;
   const litterSize = Number.isFinite(opts.litterSize) ? opts.litterSize : null;
   const index = opts.index ?? 0;
-  const box = NURSERY_BOX;
+  const zone = ZONE_IDS.includes(opts.zone) ? opts.zone : (ZONE_IDS.includes(mom.zone) ? mom.zone : 'alley');
+  const box = nurseryBoxFor(zone);
   const historyEntry = {
     stage: 'newborn', label: GROWTH_STAGE_LABELS.newborn,
     day: birthDay, time: birthTime, at: birthAt,
@@ -852,8 +1016,8 @@ export function createKitten(state, mom, dad, opts = {}) {
     ageDays: 0, birthAt, birthDay, birthTime,
     growthStage: 'newborn', growthHistory: [historyEntry],
     parents: [mom.id, dad.id], motherId: mom.id, fatherId: dad.id,
-    siblingsIds: [], litterId, litterSize,
-    origin: 'born_in_alley', arrivedAtDay: birthDay,
+    siblingsIds: [], litterId, litterSize, zone,
+    origin: zone === 'shelter' ? 'born_in_shelter' : 'born_in_alley', arrivedAtDay: birthDay,
     x: box.x + col * 12 + rnd(-2, 2),
     y: box.y - 6 + row * 5 + rnd(-1, 1),
     action: 'nursery_newborn', actionTimer: rnd(1, 2.5),
@@ -876,17 +1040,18 @@ export function createKitten(state, mom, dad, opts = {}) {
 }
 
 export function findSleepSpot(state, cat) {
+  const zone = ZONE_IDS.includes(cat?.zone) ? cat.zone : 'alley';
+  const box = nurseryBoxFor(zone);
   // A heavily pregnant mother prefers the quiet, sheltered nursery corner.
   if (cat?.pregnancy && (cat.pregnancy.progress || 0) > 0.65) {
-    return { id: 'nursery-box', name: 'nursery box', x: NURSERY_BOX.x - 40, y: NURSERY_BOX.y + 8, cap: 1 };
+    return { id: box.id, name: box.name, x: box.x - 40, y: box.y + 8, cap: 1, zone };
   }
-  const spots = SLEEP_SPOTS.map(spot => {
-    const sleepers = state.cats.filter(o => o.id !== cat.id && o.action === 'sleep' && o.sleepSpotId === spot.id);
+  const baseSpots = zone === 'shelter' ? SHELTER_BEDS : SLEEP_SPOTS;
+  const spots = baseSpots.map(spot => {
+    const sleepers = state.cats.filter(o => o.id !== cat.id && o.zone === zone && o.action === 'sleep' && o.sleepSpotId === spot.id);
     return { spot, free: spot.cap - sleepers.length, d: Math.hypot(spot.x - cat.x, spot.y - cat.y) };
   }).filter(s => s.free > 0 || state.upgrades.blankets && s.free >= 0);
   if (!spots.length) return null;
-  spots.sort((a, b) => (a.spot.cap - a.free) - (b.spot.cap - b.free) || a.d - b.d);
-  // prefer nearest among spots with room
   const available = spots.filter(s => s.free > 0);
   if (!available.length) return null;
   available.sort((a, b) => a.d - b.d);

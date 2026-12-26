@@ -5,14 +5,17 @@
 import {
   ALLEY, BOWLS, BURROWS, DAY_SECONDS, WORLD_DAY_SECONDS, MAX_CATS, NURSERY_BOX, NURSING_SPOT,
   GROWTH_STAGE_LABELS, PREGNANCY_SECONDS, LITTER_MIN, LITTER_MAX,
+  zoneBounds, zoneBowls, clampToZone, nurseryBoxFor, nursingSpotFor,
+  LITTER_TRAINING, HEAT_INTERVAL_SECONDS, HEAT_DURATION_SECONDS,
   clamp, lerp, rnd, rndInt, pick, chance, weighted, ageGroup, ageLabel,
   growthStageForAge, growthStageOf, clockParts, dayNumberAt, uid,
 } from './config.js';
 import { LOCI, inheritGenome, genomeSignature, randomGenome } from './genetics.js';
 import {
   catById, addLog, createKitten, syncRecord, hasNewbornKittens, getNewbornKittens,
-  notifyEvent, addNotification,
+  notifyEvent, addNotification, isPregnant,
 } from './state.js';
+import { addLitterWaste, addOutsideMess, chooseLitterBox } from './shelter.js';
 import {
   bubble, note, sound, hearts, heartsBig, sparkles, crumbs, droplets, zzz,
 } from './fx.js';
@@ -20,7 +23,7 @@ import {
   isBusy, affinity, changeAffinity, impulseJump, faceToward, moveCat,
   startIdle, startWander, startGroom, startSleep, startPlay, startPlayWithPartner,
   startFight, startFlee, startKittenFollow, startHunt, startSocial, decideNextAction,
-  triggerNearbySurprise, startNursingTrip,
+  triggerNearbySurprise, startNursingTrip, startLitterTrip, startAccidentTrip, startHeatPursuit,
 } from './cat-core.js';
 
 function finishAction(c, delay = 0.6) {
@@ -28,6 +31,8 @@ function finishAction(c, delay = 0.6) {
   c.actionTimer = delay;
   c.targetId = null;
   c.sleepSpotId = null;
+  c.playToyId = null;
+  c.litterBoxId = null;
   c.anim.crouch = 0;
   c.anim.headDip = 0;
 }
@@ -89,7 +94,7 @@ export function createLitter(state, mom, dad, fx, opts = {}) {
   // Littermates share a nursery box, a litter record and sibling bonds.
   for (const k of kids) {
     k.siblingsIds = kids.filter(o => o !== k).map(o => o.id);
-    const box = NURSERY_BOX;
+    const box = nurseryBoxFor(mom.zone);
     k.action = 'nursery_newborn';
     k.actionTimer = rnd(1, 2.5);
     k.targetId = null;
@@ -103,6 +108,9 @@ export function createLitter(state, mom, dad, fx, opts = {}) {
     syncRecord(state, k);
   }
   state.litters = state.litters || {};
+  const box = nurseryBoxFor(mom.zone);
+  const nursingSpot = nursingSpotFor(mom.zone);
+  const bounds = zoneBounds(mom.zone);
   state.litters[litterId] = {
     id: litterId,
     motherId: mom.id,
@@ -114,7 +122,8 @@ export function createLitter(state, mom, dad, fx, opts = {}) {
     time: cp.text,
     size: count,
     kittenIds: kids.map(k => k.id),
-    boxId: NURSERY_BOX.id,
+    boxId: box.id,
+    zone: mom.zone || 'alley',
   };
   state.born = (state.born || 0) + count;
 
@@ -130,11 +139,11 @@ export function createLitter(state, mom, dad, fx, opts = {}) {
   mom.actionTimer = rnd(5, 7);
   mom.targetId = null;
   mom.sleepSpotId = null;
-  mom.targetX = NURSING_SPOT.x;
-  mom.targetY = NURSING_SPOT.y;
-  mom.x = clamp(NURSING_SPOT.x, ALLEY.x1, ALLEY.x2);
-  mom.y = clamp(NURSING_SPOT.y, ALLEY.y1, ALLEY.y2);
-  faceToward(mom, NURSERY_BOX.x, NURSERY_BOX.y, 1, 1);
+  mom.targetX = nursingSpot.x;
+  mom.targetY = nursingSpot.y;
+  mom.x = clamp(nursingSpot.x, bounds.x1, bounds.x2);
+  mom.y = clamp(nursingSpot.y, bounds.y1, bounds.y2);
+  faceToward(mom, box.x, box.y, 1, 1);
   mom.litterHistory = Array.isArray(mom.litterHistory) ? mom.litterHistory : [];
   mom.litterHistory.push({
     litterId, fatherId: father.id, fatherName: father.name, bornAt, day: bornDay, time: cp.text,
@@ -262,7 +271,10 @@ function beginSocial(state, c, other, fx) {
       { v: 'fight', w: aff < -10 ? 14 : 3 + c.personality.bold * 3 },
     ]);
   }
-  if (kind === 'fight') { startFight(state, c, other, fx); return; }
+  if (kind === 'fight') {
+    if (startFight(state, c, other, fx)) return;
+    kind = 'sniff';
+  }
   if (kind === 'play') { startPlayWithPartner(state, c, other); return; }
   const dur = rnd(2.6, 4.3);
   for (const x of [c, other]) {
@@ -317,6 +329,42 @@ function resolveHunt(state, c, mouse, fx) {
   }
 }
 
+function updateHeatState(state, c, dt, fx) {
+  if (c.sex !== 'f' || growthStageOf(c) !== 'adult') {
+    if (c.heat) c.heat = null;
+    return;
+  }
+  const eligible = !c.pregnancy && !hasNewbornKittens(state, c);
+  if (c.heat?.active) {
+    if (state.elapsed >= c.heat.endsAt || !eligible) {
+      const wasPursuing = c.action === 'heat_pursue';
+      c.heat = null;
+      c.heatLastTargetId = null;
+      c.heatPursuitCooldown = 0;
+      if (wasPursuing) finishAction(c, 0.5);
+      if (eligible) c.nextHeatAt = state.elapsed + HEAT_INTERVAL_SECONDS;
+      if (wasPursuing) bannerHeatEnd(state, c);
+    } else if (chance(dt * 0.9)) {
+      hearts(fx, c.x, c.y - 14, 1, 7);
+    }
+  } else if (eligible) {
+    if (!Number.isFinite(c.nextHeatAt)) c.nextHeatAt = state.elapsed + HEAT_INTERVAL_SECONDS;
+    if (state.elapsed >= c.nextHeatAt) {
+      c.heat = { active: true, startedAt: state.elapsed, endsAt: state.elapsed + HEAT_DURATION_SECONDS };
+      c.nextHeatAt = c.heat.startedAt + HEAT_INTERVAL_SECONDS;
+      c.heatPursuitCooldown = rnd(0.5, 1.8);
+      c.heatLastTargetId = null;
+      bubble(c, '♥', 1.7);
+      addLog(state, '💗', `${c.name} entered heat and will seek out a nearby male.`);
+      addNotification(state, '💗', `${c.name} has entered heat. She will pursue an eligible male in short bursts.`, 'heat', { catId: c.id });
+    }
+  }
+}
+
+function bannerHeatEnd(state, c) {
+  if (chance(0.5)) addLog(state, '💗', `${c.name}'s heat has ended and she settles back into her routine.`);
+}
+
 export function updateCat(state, c, dt, fx) {
   // age & growth — all stages run from the internal world clock (ageDays).
   c.ageDays += dt / DAY_SECONDS;
@@ -330,6 +378,11 @@ export function updateCat(state, c, dt, fx) {
   c.mateCooldown = Math.max(0, (c.mateCooldown || 0) - dt);
   c.huntCooldown = Math.max(0, (c.huntCooldown || 0) - dt);
   c.nurseCooldown = Math.max(0, (c.nurseCooldown || 0) - dt);
+  c.fightCooldown = Math.max(0, (c.fightCooldown || 0) - dt);
+  c.accidentCooldown = Math.max(0, (c.accidentCooldown || 0) - dt);
+  c.toiletCooldown = Math.max(0, (c.toiletCooldown || 0) - dt);
+  c.heatPursuitCooldown = Math.max(0, (c.heatPursuitCooldown || 0) - dt);
+  updateHeatState(state, c, dt, fx);
   c.moving = false;
 
   if (c.anim.jumpY > 0 || c.anim.jumpV !== 0) {
@@ -353,12 +406,14 @@ export function updateCat(state, c, dt, fx) {
     n.hunger = Math.min(100, n.hunger + dt * 0.055);
     n.thirst = Math.min(100, n.thirst + dt * 0.05);
     n.loneliness = Math.min(100, n.loneliness + dt * 0.025);
+    n.bladder = Math.min(100, (n.bladder || 0) + dt * 0.09);
   } else {
     n.hunger = Math.min(100, n.hunger + dt * (0.16 + p.active * 0.06));
     n.thirst = Math.min(100, n.thirst + dt * (0.14 + p.active * 0.04));
     n.fatigue = Math.min(100, n.fatigue + dt * (0.12 + p.active * 0.07));
     n.boredom = Math.min(100, n.boredom + dt * ((up.playCrate ? 0.10 : 0.14) + p.curious * 0.06));
     n.loneliness = Math.min(100, n.loneliness + dt * (0.09 + p.social * 0.07));
+    n.bladder = Math.min(100, (n.bladder || 0) + dt * (0.15 + p.active * 0.03));
     if (growthStageOf(c) === 'adult' && c.mateCooldown <= 0) n.libido = Math.min(100, n.libido + dt * 0.11);
     else if (c.mateCooldown > 0) n.libido = Math.max(0, n.libido - dt * 0.5);
   }
@@ -411,11 +466,11 @@ export function updateCat(state, c, dt, fx) {
     }
 
     case 'go_eat': {
-      const bowl = BOWLS.food;
+      const bowl = zoneBowls(c.zone).food;
       const arrived = moveCat(state, c, c.targetX, c.targetY, dt, 1.05);
       if (arrived) {
         if (state.resources.foodBowl > 0.5) {
-          const eaters = state.cats.filter(o => o !== c && o.action === 'eat');
+          const eaters = state.cats.filter(o => o !== c && o.zone === c.zone && o.action === 'eat');
           if (eaters.length >= 3) {
             c.action = 'wait_food'; c.actionTimer = 1.3; bubble(c, '…', 1);
           } else {
@@ -426,8 +481,9 @@ export function updateCat(state, c, dt, fx) {
               changeAffinity(state, c, other, -7);
               other.action = 'flee'; other.targetId = c.id; other.actionTimer = 1.3;
               const dx = other.x - bowl.x, dy = other.y - bowl.y, len = Math.hypot(dx, dy) || 1;
-              other.targetX = clamp(other.x + dx / len * 58, 45, 595);
-              other.targetY = clamp(other.y + dy / len * 58, 135, 375);
+              const b = zoneBounds(c.zone);
+              other.targetX = clamp(other.x + dx / len * 58, b.x1, b.x2);
+              other.targetY = clamp(other.y + dy / len * 58, b.y1, b.y2);
               bubble(other, '!', 1.2); bubble(c, '!', 1.2);
               addLog(state, '⚡', `${c.name} nudged ${other.name} away from the food bowl.`);
             }
@@ -440,7 +496,7 @@ export function updateCat(state, c, dt, fx) {
     }
 
     case 'beg_food': {
-      const bowl = BOWLS.food;
+      const bowl = zoneBowls(c.zone).food;
       faceToward(c, bowl.x, bowl.y, dt, 7);
       c.anim.headDip = 1;
       if (state.resources.foodBowl > 0.5) {
@@ -461,7 +517,7 @@ export function updateCat(state, c, dt, fx) {
       break;
 
     case 'eat': {
-      const bowl = BOWLS.food;
+      const bowl = zoneBowls(c.zone).food;
       if (c.needs.hunger <= 3 || state.resources.foodBowl <= 0.25) {
         if (c.needs.hunger <= 3) bubble(c, '♪', 1.1);
         finishAction(c, 0.6);
@@ -478,7 +534,7 @@ export function updateCat(state, c, dt, fx) {
     }
 
     case 'go_drink': {
-      const bowl = BOWLS.water;
+      const bowl = zoneBowls(c.zone).water;
       const arrived = moveCat(state, c, c.targetX, c.targetY, dt, 1.05);
       if (arrived) {
         if (state.resources.waterBowl > 0.5) {
@@ -492,7 +548,7 @@ export function updateCat(state, c, dt, fx) {
     }
 
     case 'beg_drink': {
-      const bowl = BOWLS.water;
+      const bowl = zoneBowls(c.zone).water;
       faceToward(c, bowl.x, bowl.y, dt, 7);
       c.anim.headDip = 1;
       if (state.resources.waterBowl > 0.5) {
@@ -506,7 +562,7 @@ export function updateCat(state, c, dt, fx) {
     }
 
     case 'drink': {
-      const bowl = BOWLS.water;
+      const bowl = zoneBowls(c.zone).water;
       if (c.needs.thirst <= 2 || state.resources.waterBowl <= 0.25) {
         if (c.needs.thirst <= 2) bubble(c, '♪', 1.1);
         finishAction(c, 0.6);
@@ -556,8 +612,9 @@ export function updateCat(state, c, dt, fx) {
       c.playStepTimer = (c.playStepTimer || 0) - dt;
       if (c.playStepTimer <= 0) {
         c.playStepTimer = rnd(0.38, 0.72);
-        c.targetX = clamp(c.x + rnd(-55, 55), 55, 585);
-        c.targetY = clamp(c.y + rnd(-38, 38), 140, 372);
+        const b = zoneBounds(c.zone);
+        c.targetX = clamp(c.x + rnd(-55, 55), b.x1, b.x2);
+        c.targetY = clamp(c.y + rnd(-38, 38), b.y1, b.y2);
         impulseJump(c, rnd(0.65, 1.15));
         c.anim.tailBoost = 1.2;
         if (chance(0.32)) bubble(c, '♪', 1.1);
@@ -587,8 +644,9 @@ export function updateCat(state, c, dt, fx) {
         hearts(fx, (c.x + other.x) / 2, (c.y + other.y) / 2 - 8, 2, 8);
         if (chance(0.22)) bubble(c, '♪', 1.1);
         const dx = c.x - other.x, dy = c.y - other.y, len = Math.hypot(dx, dy) || 1;
-        c.targetX = clamp(c.x + dx / len * 34, 50, 590);
-        c.targetY = clamp(c.y + dy / len * 34, 135, 375);
+        const b = zoneBounds(c.zone);
+        c.targetX = clamp(c.x + dx / len * 34, b.x1, b.x2);
+        c.targetY = clamp(c.y + dy / len * 34, b.y1, b.y2);
         moveCat(state, c, c.targetX, c.targetY, dt, 1.6);
       } else {
         moveCat(state, c, other.x, other.y, dt, 1.9);
@@ -634,14 +692,24 @@ export function updateCat(state, c, dt, fx) {
       const other = catById(state, c.targetId);
       if (c.actionTimer <= 0) {
         const recon = c.reconcileWith ? catById(state, c.reconcileWith) : null;
-        if (recon && state.cats.includes(recon) && chance(0.55)) {
-          c.action = 'reconcile'; c.targetId = recon.id; c.actionTimer = 5;
-        } else finishAction(c, 0.8);
+        if (recon && state.cats.includes(recon) && recon.zone === c.zone && chance(0.55)) {
+          c.action = 'reconcile'; c.targetId = recon.id; c.actionTimer = 4;
+          c.reconcileWith = null;
+        } else {
+          // Disengage and recover for a moment; the conflict cooldown prevents loops.
+          finishAction(c, rnd(1.2, 2.2));
+          c.reconcileWith = null;
+          if (chance(0.35)) bubble(c, '…', 1.2);
+        }
         break;
       }
-      if (!other || other.action !== 'fight') { finishAction(c, 0.7); break; }
+      if (!other || other.action !== 'fight' || other.targetId !== c.id) { finishAction(c, rnd(0.8, 1.4)); break; }
       faceToward(c, other.x, other.y, dt, 8);
-      if (chance(dt * 5)) sparkles(fx, (c.x + other.x) / 2, (c.y + other.y) / 2 - 8, 2, '#ef8f82');
+      if (chance(dt * 4)) {
+        const mx = (c.x + other.x) / 2, my = (c.y + other.y) / 2 - 8;
+        sparkles(fx, mx, my, 2, '#ef8f82');
+        if (chance(0.35)) floatText(fx, mx + rnd(-8, 8), my - 4, pick(['hiss!', 'grr!', 'pfft!']), '#f3a2a5');
+      }
       break;
     }
 

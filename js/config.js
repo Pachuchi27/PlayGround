@@ -32,9 +32,101 @@ export const GROWTH_STAGE_SHORT = {
 
 export const ALLEY = { x1: 30, y1: 118, x2: 610, y2: 384 };
 
+// ---------- Zone 2: Shelter / Refugio ----------
+export const ZONE_IDS = ['alley', 'shelter'];
+export const SHELTER = { x1: 72, y1: 146, x2: 594, y2: 378 };
+export const ZONE_BOUNDS = { alley: ALLEY, shelter: SHELTER };
+export const ZONE_LABELS = {
+  alley: { name: 'The Alley', sub: 'A living corner between brick walls and warm lights', icon: '🌃', badge: 'ALLEY 01' },
+  shelter: { name: 'The Shelter', sub: 'A warm house full of beds, toys and second chances', icon: '🏠', badge: 'REFUGIO 02' },
+};
+export const zoneBounds = zone => ZONE_BOUNDS[zone] || ZONE_BOUNDS.alley;
+export const clampToZone = (zone, x, y) => {
+  const b = zoneBounds(zone);
+  return { x: clamp(x, b.x1, b.x2), y: clamp(y, b.y1, b.y2) };
+};
+
+export const SHELTER_BOWLS = {
+  food: { id: 'shelter-food', name: 'shelter food bowl', x: 196, y: 348, r: 28 },
+  water: { id: 'shelter-water', name: 'shelter water bowl', x: 256, y: 358, r: 28 },
+};
+export const zoneBowls = zone => zone === 'shelter' ? SHELTER_BOWLS : BOWLS;
+
+export const SHELTER_BEDS = [
+  { id: 'shelter-bed-window', name: 'window cushion', x: 520, y: 188, cap: 2 },
+  { id: 'shelter-bed-basket', name: 'woven basket', x: 128, y: 194, cap: 2 },
+  { id: 'shelter-bed-perch', name: 'cat tree perch', x: 550, y: 312, cap: 1 },
+];
+export const SHELTER_TOYS = [
+  { id: 'feather-wand', name: 'feather wand toy', x: 402, y: 214 },
+  { id: 'crinkle-ball', name: 'crinkle ball', x: 304, y: 276 },
+  { id: 'play-tunnel', name: 'play tunnel', x: 438, y: 344 },
+];
+export const LITTER_BOXES = [
+  { id: 'litter-box-1', name: 'litter box', x: 114, y: 318, w: 54, h: 34 },
+  { id: 'litter-box-2', name: 'corner litter box', x: 218, y: 214, w: 46, h: 30 },
+];
+export const SHELTER_CARRIER = { id: 'shelter-carrier', name: 'pet carrier', x: 330, y: 362 };
+export const SHELTER_ENTRANCE = {
+  id: 'shelter-door', name: 'shelter door', x: 330, y: 394,
+  inside: { x: 330, y: 342 }, exit: { x: 330, y: 414 },
+};
+export const SHELTER_VISITOR_POINTS = [
+  { x: 302, y: 286 }, { x: 372, y: 250 }, { x: 450, y: 292 }, { x: 238, y: 274 }, { x: 492, y: 240 },
+];
+
+// Litter box / accident tuning.
+export const LITTER_TRAINING = {
+  baseAccidentChance: 0.16,
+  boxDirtyThreshold: 26,
+  useDurationMin: 2.0,
+  useDurationMax: 3.1,
+  accidentDurationMin: 2.2,
+  accidentDurationMax: 3.0,
+  correctionGain: 0.24,
+  correctionCooldown: 26,
+  maxTraining: 1,
+  dirtyWastePenalty: 0.08,
+};
+
+// Visitor events: every five in-game days at the shelter, with multiple guests.
+export const VISITOR_EVENT_INTERVAL_DAYS = 5;
+export const VISITOR_EVENT_INTERVAL = VISITOR_EVENT_INTERVAL_DAYS * DAY_SECONDS;
+export const VISITOR_EVENT_FIRST_DAY = 5;
+export const VISITOR_EVENT_SIZE_MIN = 2;
+export const VISITOR_EVENT_SIZE_MAX = 3;
+
+// Cat conflict rules.
+export const CONFLICT = {
+  checkIntervalMin: 5,
+  checkIntervalMax: 10,
+  baseChance: 0.42,
+  cooldownSeconds: 68,
+  durationMin: 2.4,
+  durationMax: 3.5,
+  proximity: 92,
+  reconcileChance: 0.55,
+  crowdingChance: 0.16,
+};
+
+// Individual female heat cycles.
+export const HEAT_INTERVAL_DAYS = 2;
+export const HEAT_INTERVAL_SECONDS = HEAT_INTERVAL_DAYS * DAY_SECONDS;
+export const HEAT_DURATION_SECONDS = 0.42 * DAY_SECONDS;
+export const HEAT_PURSUIT_INTERVAL_MIN = 4.5;
+export const HEAT_PURSUIT_INTERVAL_MAX = 8.5;
+export const HEAT_PURSUIT_MIN = 3.2;
+export const HEAT_PURSUIT_MAX = 6.2;
+
 // Cardboard nursery box used by every newborn litter in the alley.
 export const NURSERY_BOX = { id: 'nursery-box', name: 'kitten box', x: 292, y: 172, w: 58, h: 34 };
 export const NURSING_SPOT = { x: NURSERY_BOX.x + 44, y: NURSERY_BOX.y + 9 };
+export const SHELTER_NURSERY_BOX = { id: 'shelter-nursery-box', name: 'shelter kitten bed', x: 476, y: 330, w: 56, h: 32 };
+export const nurseryBoxFor = zone => zone === 'shelter' ? SHELTER_NURSERY_BOX : NURSERY_BOX;
+export const nursingSpotFor = zone => {
+  const box = nurseryBoxFor(zone);
+  return { x: box.x + 42, y: box.y + 9 };
+};
 export const FOSTER_CAREGIVERS = ['Nora', 'Elias', 'Maren', 'Jonah', 'Juniper', 'Wren', 'Tessa'];
 export const FOSTER_HOMES = [
   'Willow Lane foster home', 'Harbor Paws foster home', 'Sunny Windows foster home',
