@@ -449,6 +449,7 @@ export function createMice() {
 function baseState() {
   return {
     version: 1,
+    zone: 'alley',
     elapsed: 0,
     day: 1,
     cats: [],
@@ -619,6 +620,7 @@ export function normalizeState(raw) {
   if (!raw || typeof raw !== 'object' || !Array.isArray(raw.cats)) return null;
   const state = { ...base, ...raw };
   state.version = 1;
+  state.zone = raw.zone === 'shelter' ? 'shelter' : 'alley';
   state.elapsed = Number.isFinite(raw.elapsed) ? Math.max(0, raw.elapsed) : 0;
   state.day = dayNumberAt(state.elapsed);
   state.resources = { ...defaultResources(), ...(raw.resources || {}) };

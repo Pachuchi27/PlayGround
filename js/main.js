@@ -342,6 +342,11 @@ function updateUI() {
   // toolbar / status
   setText('pauseBtn', paused ? '▶ Resume' : '⏸ Pause');
   setText('speedBtn', speed + '×');
+  setText('zoneBtn', state.zone === 'shelter' ? '🌃 Patio' : '🏠 Refugio');
+  const zoneTitle = document.querySelector('.zone-title h2');
+  const zoneDesc = document.querySelector('.zone-title p');
+  if (zoneTitle) zoneTitle.textContent = state.zone === 'shelter' ? 'The Shelter' : 'The Alley';
+  if (zoneDesc) zoneDesc.textContent = state.zone === 'shelter' ? 'A warm home with cozy places for every cat' : 'A living corner between brick walls and warm lights';
   setText('simStatus', decisionOpen ? 'Awaiting your decision' : paused ? 'Simulation paused' : 'Simulation live');
   const dot = document.querySelector('.world-status .dot');
   if (dot) dot.classList.toggle('paused', paused || decisionOpen);
@@ -584,6 +589,12 @@ canvas.addEventListener('click', (e) => {
 });
 
 // ---------- static controls ----------
+$('zoneBtn').addEventListener('click', () => {
+  state.zone = state.zone === 'shelter' ? 'alley' : 'shelter';
+  playSound('click');
+  forceRefresh();
+  saveState(state);
+});
 $('pauseBtn').addEventListener('click', () => {
   paused = !paused;
   playSound('click');

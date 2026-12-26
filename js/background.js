@@ -718,3 +718,66 @@ export function drawShelterFront(ctx, spot, t) {
   R(ctx, x + 12, lipTop + 2, 5, 1, '#eadbb6');
   R(ctx, x + 14, lipTop + 1, 1, 4, '#eadbb6');
 }
+
+
+// ---------- Zone 2: cozy shelter interior ----------
+export function buildShelterInterior() {
+  const canvas = document.createElement('canvas');
+  canvas.width = VIEW_W; canvas.height = VIEW_H;
+  const ctx = canvas.getContext('2d');
+  ctx.imageSmoothingEnabled = false;
+  R(ctx, 0, 0, VIEW_W, VIEW_H, '#f0eee5');
+  R(ctx, 0, 0, VIEW_W, 112, '#f7f5ed');
+  R(ctx, 0, 0, VIEW_W, 8, '#d8d4c8');
+  R(ctx, 0, 106, VIEW_W, 12, '#d4cfc1');
+  R(ctx, 0, 114, VIEW_W, 286, '#a8754e');
+  for (let row = 0; row < 18; row++) {
+    const y = 116 + row * 16;
+    R(ctx, 0, y, VIEW_W, 1, '#714a35');
+    const offset = row % 2 ? 28 : 0;
+    for (let x = -40 + offset; x < VIEW_W; x += 56) {
+      R(ctx, x, y + 1, 1, 15, '#805438');
+      R(ctx, x + 2, y + 2, 48, 1, 'rgba(255,220,174,.12)');
+    }
+  }
+  R(ctx, 0, 108, VIEW_W, 5, '#b8b3a7');
+  R(ctx, 0, 113, VIEW_W, 2, '#e8e3d8');
+  // Wall art and window-side greenery.
+  R(ctx, 38, 26, 48, 44, '#8b6b50'); R(ctx, 42, 30, 40, 36, '#d9e8d2');
+  R(ctx, 48, 49, 10, 12, '#6e9b61'); R(ctx, 59, 43, 13, 18, '#4f8050');
+  R(ctx, 104, 27, 42, 38, '#9b795c'); R(ctx, 108, 31, 34, 30, '#e9d8b9'); R(ctx, 118, 42, 13, 12, '#d28f86');
+  // Sofa and cushions.
+  R(ctx, 38, 148, 150, 65, '#4b3a36'); R(ctx, 43, 143, 140, 62, '#9b6d68');
+  R(ctx, 49, 150, 128, 45, '#b98279'); R(ctx, 54, 155, 54, 34, '#d7a49a');
+  R(ctx, 116, 155, 54, 34, '#d7a49a'); R(ctx, 109, 151, 3, 42, '#805753');
+  R(ctx, 48, 198, 12, 8, '#5d443a'); R(ctx, 169, 198, 12, 8, '#5d443a');
+  // Climbing tree, platforms, scratching posts and hanging toy.
+  R(ctx, 474, 137, 100, 12, '#65452f'); R(ctx, 488, 150, 13, 70, '#b98b5e');
+  for (let y = 155; y < 218; y += 7) R(ctx, 488, y, 13, 2, '#8d6749');
+  R(ctx, 458, 169, 58, 9, '#765239'); R(ctx, 507, 213, 55, 9, '#765239');
+  R(ctx, 454, 163, 64, 7, '#c49a69'); R(ctx, 503, 207, 63, 7, '#c49a69');
+  R(ctx, 519, 147, 3, 24, '#e5c18a'); R(ctx, 515, 169, 10, 10, '#d9a35e');
+  // Resting beds.
+  R(ctx, 230, 150, 82, 50, '#654d45'); R(ctx, 234, 145, 74, 48, '#d5b4a0');
+  R(ctx, 242, 153, 58, 33, '#ead3c1');
+  R(ctx, 330, 302, 82, 48, '#6b5144'); R(ctx, 334, 298, 74, 45, '#93a6a0');
+  R(ctx, 342, 306, 58, 30, '#c5d3c8');
+  // Dedicated bathroom corner with two litter trays.
+  R(ctx, 24, 274, 150, 104, '#d8d5cb'); R(ctx, 27, 277, 144, 98, '#eeeae0');
+  R(ctx, 36, 292, 57, 43, '#82766b'); R(ctx, 39, 295, 51, 36, '#b7aa98'); R(ctx, 44, 301, 41, 24, '#e2d8c5');
+  R(ctx, 105, 292, 57, 43, '#82766b'); R(ctx, 108, 295, 51, 36, '#b7aa98'); R(ctx, 113, 301, 41, 24, '#e2d8c5');
+  R(ctx, 44, 340, 111, 2, '#b6aa98');
+  // Catnip planter and enrichment toy.
+  R(ctx, 426, 284, 54, 28, '#76513b'); R(ctx, 430, 279, 46, 12, '#b9875e');
+  R(ctx, 448, 262, 5, 23, '#527849'); R(ctx, 435, 266, 15, 8, '#70965d');
+  R(ctx, 451, 255, 18, 10, '#5e8752'); R(ctx, 460, 270, 14, 8, '#7fa56a');
+  R(ctx, 532, 318, 18, 18, '#d9b65d'); R(ctx, 538, 312, 6, 7, '#f0d98b');
+  // Food and water stations.
+  R(ctx, 211, 236, 57, 35, '#805b43'); R(ctx, 217, 240, 45, 25, '#c7a17c');
+  R(ctx, 278, 286, 57, 35, '#526e78'); R(ctx, 284, 290, 45, 25, '#8fc2cb');
+  // Door and ceiling light.
+  R(ctx, 575, 38, 42, 76, '#79543a'); R(ctx, 580, 43, 32, 68, '#a9794e');
+  R(ctx, 606, 74, 3, 3, '#f1d18c'); R(ctx, 278, 24, 82, 7, '#b9b3a7');
+  R(ctx, 295, 31, 48, 3, '#e8d9b4');
+  return canvas;
+}

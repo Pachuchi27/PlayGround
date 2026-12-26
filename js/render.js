@@ -5,17 +5,17 @@
 // particles, bubbles and inspection labels.
 // ============================================================
 import { VIEW_W, VIEW_H, BOWLS, SLEEP_SPOTS, NURSERY_BOX } from './config.js';
-import { buildBackground, drawLampFixture, drawShelterFront } from './background.js';
+import { buildBackground, buildShelterInterior, drawLampFixture, drawShelterFront } from './background.js';
 import { drawCat, catTopOffset } from './sprites-cat.js';
 import {
   drawVisitor, drawMouse, drawBowl, drawDonation, drawBubble, drawNameTag, drawParticle,
   drawNurseryBoxBack, drawNurseryBoxFront,
 } from './sprites-world.js';
 
-let bg = null;
+let backgrounds = null;
 
 export function initRenderer() {
-  if (!bg) bg = buildBackground();
+  if (!backgrounds) backgrounds = { alley: buildBackground(), shelter: buildShelterInterior() };
 }
 
 const ACTION_LABELS = {
@@ -93,11 +93,11 @@ function drawHoverHint(ctx, text, x, y) {
 function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
 
 export function renderWorld(ctx, state, fx, t, hover = {}) {
-  if (!bg) initRenderer();
+  if (!backgrounds) initRenderer();
   ctx.imageSmoothingEnabled = false;
   ctx.clearRect(0, 0, VIEW_W, VIEW_H);
-  ctx.drawImage(bg, 0, 0);
-  ambient(ctx, t);
+  ctx.drawImage(backgrounds[state.zone === 'shelter' ? 'shelter' : 'alley'], 0, 0);
+  if (state.zone !== 'shelter') ambient(ctx, t);
 
   // ground-level interactive objects
   drawBowl(ctx, 'food', BOWLS.food, state, t, hover.bowl === 'food');
