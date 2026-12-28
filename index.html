@@ -3594,12 +3594,12 @@
 
     // Actualizar visitantes
     visitors = visitors.filter(v => {
-      v.life -= dtReal * state.speed;
+      if (v.role !== 'school') v.life -= dtReal * state.speed;
       v.phase += dtReal * (v.role === 'senior' ? 4.4 : 7);
       if ((v.petTimer || 0) > 0) v.petTimer = Math.max(0, v.petTimer - dtReal);
       if ((v.heartCooldown || 0) > 0) v.heartCooldown = Math.max(0, v.heartCooldown - dtReal);
       if (v.life <= 0) return false;
-      if (v.role === 'senior') {
+      if (v.role === 'senior' || (v.role === 'school' && v.schoolVisitUntil)) {
         const nearCat = state.cats.find(c => c.room === v.room && dist(v.x, v.y, c.x, c.y) < 22);
         if (nearCat) {
           v.facing = nearCat.x >= v.x ? 1 : -1;
@@ -3611,14 +3611,12 @@
           }
         }
       }
-      if (v.schoolGroup) {
+      if (v.schoolGroup && !v.schoolGroup.released) {
         const group = v.schoolGroup;
-        let target;
-        if (v.schoolLeader) {
-          target = { x: v.tx, y: v.ty };
-        } else {
-          target = getSchoolTrailPoint(group.trail, v.schoolIndex * 15);
-        }
+        if (v.schoolLeader) recordSchoolLeaderPath(group, v);
+        const target = v.schoolLeader
+          ? { x: v.tx, y: v.ty }
+          : getSchoolTrailPoint(group.trail, v.schoolIndex * 15);
         const dx = target.x - v.x, dy = target.y - v.y;
         const distance = Math.hypot(dx, dy);
         if (distance > 1) {
@@ -3626,18 +3624,35 @@
           v.facing = dx >= 0 ? 1 : -1;
           v.x += dx / distance * step;
           v.y += dy / distance * step;
-          resolveGroundCollisions(v, v.room);
+          if (v.x >= 22 && v.x <= W - 22) resolveGroundCollisions(v, v.room);
         }
         if (v.schoolLeader) {
-          recordSchoolLeaderPath(group, v);
+          const enteredLiving = v.room === 'living' && group.members.every(member =>
+            member.x >= 28 && member.x <= W - 28 && member.y >= 32 && member.y <= H - 22
+          );
+          if (enteredLiving) {
+            group.released = true;
+            group.members.forEach(student => {
+              student.schoolGroup = null;
+              student.life = 1;
+              student.schoolVisitUntil = state.gameSeconds + 86400;
+              const spot = findFreeFloorSpot('living', 36, W - 36, 48, H - 34);
+              student.tx = spot.x;
+              student.ty = spot.y;
+            });
+            showToast('🏫 La clase llegó al living y ya puede recorrerlo libremente.');
+            return true;
+          }
           if (distance < 6) {
-            const spot = findFreeFloorSpot(v.room, v.room === 'pantry' ? 122 : 32, v.room === 'pantry' ? 262 : W - 32, 48, H - 34);
+            const spot = findFreeFloorSpot(v.room, 30, W - 30, 48, H - 34);
             v.tx = spot.x;
             v.ty = spot.y;
           }
         }
         return true;
       }
+      if (v.role === 'school' && v.schoolVisitUntil && state.gameSeconds >= v.schoolVisitUntil) return false;
+      if (v.role === 'school' && !v.schoolVisitUntil) v.schoolVisitUntil = state.gameSeconds + 86400;
       if (Math.hypot(v.tx - v.x, v.ty - v.y) < 6) {
         const spot = findFreeFloorSpot(v.room, 44, W - 44, 48, H - 34);
         v.tx = spot.x; v.ty = spot.y;
@@ -4142,13 +4157,14 @@
   }
 
   function spawnVisitors(type, count) {
-    const room = state.room === 'alley' || state.room === 'cemetery' ? 'living' : state.room;
     const isSchool = type === 'school';
+    const room = isSchool || state.room === 'alley' || state.room === 'cemetery' ? 'living' : state.room;
     const studentCount = isSchool ? Math.min(count, 7) : Math.min(count, 8);
     const shown = isSchool ? studentCount + 1 : studentCount;
     const group = isSchool ? {
       direction: Math.random() < 0.5 ? 1 : -1,
       trail: [],
+      members: [],
       maxTrailLength: studentCount * 15 + 24
     } : null;
     const roomMinX = room === 'pantry' ? 114 : 24;
@@ -4188,9 +4204,12 @@
         shirt: schoolLeader ? '#df8c4f' : (type === 'school' ? '#4da6ff' : (type === 'helper' ? '#6bd18a' : '#c99ef5')),
         hair: type === 'senior' ? '#e6e6e6' : '#3a2b22',
         icon: schoolLeader ? '👩‍🏫' : (type === 'school' ? '🧒' : (type === 'helper' ? '🧹' : '💘')),
-        life: 35, phase: rand(0, 6)
+        life: 35,
+        schoolVisitUntil: isSchool ? null : undefined,
+        phase: rand(0, 6)
       };
       visitors.push(visitor);
+      if (group) group.members.push(visitor);
     }
     state.stats.visitsAccepted++;
     state.coins += 35;
