@@ -668,6 +668,11 @@
   let bathState = { catId: null, step: 0 };
   let particles = [];
   let visitors = [];
+  let schoolBus = {
+    active:false, phase:'idle', phaseTimer:0, elapsed:0,
+    x:-86, y:76, doorOpen:0, students:[], nextStudent:0,
+    visitSeconds:86400
+  };
   let lastFrameTime = performance.now();
   let lastSaveTime = 0;
 
@@ -3152,6 +3157,35 @@
     });
   }
 
+  function drawSchoolBus() {
+    if (!schoolBus.active) return;
+    ctx.save();
+    ctx.translate(Math.round(schoolBus.x), Math.round(schoolBus.y));
+
+    ctx.fillStyle = 'rgba(0,0,0,0.28)';
+    ctx.beginPath(); ctx.ellipse(0, 31, 48, 7, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#f0b72f'; ctx.fillRect(-48, -30, 96, 56);
+    ctx.fillStyle = '#d99a20'; ctx.fillRect(-48, 20, 96, 6);
+    ctx.fillStyle = '#ffd95a'; ctx.fillRect(-44, -26, 88, 8);
+
+    ctx.fillStyle = '#2d3f4c';
+    ctx.fillRect(-40, -18, 20, 14); ctx.fillRect(-16, -18, 20, 14); ctx.fillRect(8, -18, 20, 14);
+    ctx.fillStyle = '#fff3a6'; ctx.fillRect(-45, -3, 7, 4); ctx.fillRect(38, -3, 7, 4);
+
+    ctx.fillStyle = '#3a2c20';
+    ctx.fillRect(-34, 15, 13, 13); ctx.fillRect(21, 15, 13, 13);
+    ctx.fillStyle = '#4e3b2a';
+    ctx.beginPath(); ctx.arc(-27, 27, 7, 0, Math.PI * 2); ctx.arc(28, 27, 7, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#aeb6b8';
+    ctx.beginPath(); ctx.arc(-27, 27, 3, 0, Math.PI * 2); ctx.arc(28, 27, 3, 0, Math.PI * 2); ctx.fill();
+
+    const doorX = 31;
+    ctx.fillStyle = '#b9781d'; ctx.fillRect(doorX - 3, -20, 17, 40);
+    ctx.fillStyle = '#4f6470'; ctx.fillRect(doorX, -17, 11, 13);
+    ctx.fillStyle = '#d98c1c'; ctx.fillRect(doorX, -4 + schoolBus.doorOpen * 5, 11, 25);
+    ctx.restore();
+  }
+
   function drawDayNightTint() {
     const frac = getDayFrac();
     let alpha = 0;
@@ -3585,6 +3619,11 @@
     // Actualizar gatos callejeros
     state.alleyCats.forEach(c => updateCatMovement(c, dtReal, 'alley'));
     state.cemeteryCats.forEach(c => updateCatMovement(c, dtReal, 'cemetery'));
+
+    // Ciclo completo del autobús escolar (aislado de senior y helper)
+    if (schoolBus.active) {
+      updateSchoolBus(dtReal, dtGameSec);
+    }
 
     // Actualizar visitantes
     visitors = visitors.filter(v => {
@@ -4080,7 +4119,175 @@
     }
   }
 
+  function startSchoolBus(count) {
+    const shown = Math.max(1, Math.min(count, 8));
+    schoolBus.active = true;
+    schoolBus.phase = 'arriving';
+    schoolBus.phaseTimer = 0;
+    schoolBus.elapsed = 0;
+    schoolBus.x = W + 58;
+    schoolBus.y = 82;
+    schoolBus.doorOpen = 0;
+    schoolBus.nextStudent = 0;
+    schoolBus.students = [];
+    for (let i = 0; i < shown; i++) {
+      schoolBus.students.push({
+        index:i, entered:false, boarded:false, room:'front_garden',
+        x:schoolBus.x + 36, y:schoolBus.y + 32,
+        tx:schoolBus.x + 36, ty:schoolBus.y + 32,
+        shirt:['#4da6ff','#ff7587','#65c49a','#ffd166','#9b87f5'][i % 5],
+        hair:['#3a2b22','#6b3d2b','#1e1e22','#d49a67'][i % 4],
+        phase:rand(0,6), facing:-1, stepTimer:i * 0.42
+      });
+    }
+  }
+
+  function moveSchoolStudent(v, dtReal, tx, ty, speed) {
+    v.tx = tx; v.ty = ty;
+    const dx = tx - v.x, dy = ty - v.y;
+    const distToTarget = Math.hypot(dx, dy);
+    if (distToTarget > 2) {
+      const maxMove = speed * dtReal;
+      const step = Math.min(maxMove, distToTarget);
+      v.x += dx / distToTarget * step;
+      v.y += dy / distToTarget * step;
+      v.facing = dx >= 0 ? 1 : -1;
+      v.phase += dtReal * 8;
+      return false;
+    }
+    v.x = tx; v.y = ty;
+    return true;
+  }
+
+  function updateSchoolBus(dtReal, dtGameSec) {
+    if (!schoolBus.active) return;
+    schoolBus.elapsed += dtGameSec;
+
+    if (schoolBus.phase === 'arriving') {
+      if (schoolBus.x > 278) {
+        schoolBus.x -= 34 * dtReal;
+        if (Math.sin(performance.now() * 0.012) > 0.95) playSfx(110, 0.02, 'sawtooth', 0.008);
+      } else {
+        schoolBus.x = 278; schoolBus.phase = 'opening'; schoolBus.phaseTimer = 0.8;
+      }
+    } else if (schoolBus.phase === 'opening') {
+      schoolBus.doorOpen = Math.min(1, schoolBus.doorOpen + dtReal * 1.8);
+      schoolBus.phaseTimer -= dtReal;
+      if (schoolBus.phaseTimer <= 0) { schoolBus.phase = 'disembarking'; schoolBus.phaseTimer = 0.55; }
+    } else if (schoolBus.phase === 'disembarking') {
+      schoolBus.phaseTimer -= dtReal;
+      if (schoolBus.phaseTimer <= 0 && schoolBus.nextStudent < schoolBus.students.length) {
+        const s = schoolBus.students[schoolBus.nextStudent++];
+        s.room = 'front_garden'; s.x = schoolBus.x + 36; s.y = schoolBus.y + 31;
+      }
+      let allEntered = schoolBus.nextStudent >= schoolBus.students.length;
+      schoolBus.students.forEach((s, i) => {
+        if (!s.entered) {
+          if (i < schoolBus.nextStudent) {
+            if (moveSchoolStudent(s, dtReal, i % 2 === 0 ? 120 : 136, 82 + i * 4, 27)) {
+              s.entered = true;
+              s.phaseTimer = rand(0.2, 1.2);
+            }
+          } else allEntered = false;
+        } else {
+          s.phaseTimer = (s.phaseTimer || 0) - dtReal;
+          if (s.phaseTimer <= 0) {
+            const target = i % 3 === 0
+              ? (s.room === 'living' ? {room:'living',x:randInt(50,330),y:randInt(70,190)} : {room:'living',x:192,y:206})
+              : {room:'front_garden',x:randInt(70,330),y:randInt(72,185)};
+            s.room = target.room; s.tx = target.x; s.ty = target.y;
+            s.phaseTimer = rand(3, 7);
+          }
+          if (Math.hypot(s.tx - s.x, s.ty - s.y) > 4) moveSchoolStudent(s, dtReal, s.tx, s.ty, 22);
+          if (s.room === 'living' && state.room === 'living') {
+            // Continúa dentro de la casa; la puerta se usa como conexión lógica front_garden -> living
+          }
+        }
+      });
+      if (allEntered && schoolBus.students.every(s => s.entered)) {
+        schoolBus.phase = 'exploring'; schoolBus.phaseTimer = 2;
+      }
+    } else if (schoolBus.phase === 'exploring') {
+      schoolBus.phaseTimer -= dtReal;
+      schoolBus.students.forEach((s, i) => {
+        s.phaseTimer = (s.phaseTimer || 0) - dtReal;
+        if (s.phaseTimer <= 0) {
+          const rooms = ['front_garden','living','kitchen','catroom','main_garden'];
+          s.room = rooms[(i + Math.floor(rand(0, rooms.length))) % rooms.length];
+          s.tx = randInt(50, 330); s.ty = randInt(60, 190);
+          s.phaseTimer = rand(3.5, 8);
+        }
+        if (Math.hypot(s.tx - s.x, s.ty - s.y) > 4) moveSchoolStudent(s, dtReal, s.tx, s.ty, 20);
+      });
+      if (schoolBus.elapsed >= schoolBus.visitSeconds) {
+        schoolBus.phase = 'returning'; schoolBus.phaseTimer = 0;
+        schoolBus.students.forEach((s, i) => {
+          s.room = 'front_garden'; s.boarded = false;
+          s.tx = 180 + i * 14; s.ty = 176 + (i % 2) * 8;
+        });
+      }
+    } else if (schoolBus.phase === 'returning') {
+      let allAtQueue = true;
+      schoolBus.students.forEach((s, i) => {
+        if (!moveSchoolStudent(s, dtReal, 180 + i * 14, 176 + (i % 2) * 8, 27)) allAtQueue = false;
+      });
+      if (allAtQueue) { schoolBus.phase = 'boarding'; schoolBus.phaseTimer = 0.7; schoolBus.nextStudent = 0; }
+    } else if (schoolBus.phase === 'boarding') {
+      schoolBus.phaseTimer -= dtReal;
+      if (schoolBus.phaseTimer <= 0 && schoolBus.nextStudent < schoolBus.students.length) {
+        const s = schoolBus.students[schoolBus.nextStudent++];
+        s.boarded = false;
+        s.tx = schoolBus.x + 36; s.ty = schoolBus.y + 31;
+      }
+      let allBoarded = schoolBus.nextStudent >= schoolBus.students.length;
+      schoolBus.students.forEach((s, i) => {
+        if (i < schoolBus.nextStudent && !s.boarded) {
+          if (moveSchoolStudent(s, dtReal, schoolBus.x + 36, schoolBus.y + 31, 30)) s.boarded = true;
+          if (!s.boarded) allBoarded = false;
+        } else if (i >= schoolBus.nextStudent) allBoarded = false;
+      });
+      if (allBoarded && schoolBus.students.every(s => s.boarded)) {
+        schoolBus.phase = 'closing'; schoolBus.phaseTimer = 0.8;
+      }
+    } else if (schoolBus.phase === 'closing') {
+      schoolBus.doorOpen = Math.max(0, schoolBus.doorOpen - dtReal * 2);
+      schoolBus.phaseTimer -= dtReal;
+      if (schoolBus.phaseTimer <= 0) schoolBus.phase = 'departing';
+    } else if (schoolBus.phase === 'departing') {
+      schoolBus.x -= 38 * dtReal;
+      if (schoolBus.x < -90) {
+        schoolBus.active = false;
+        schoolBus.phase = 'idle';
+        schoolBus.students = [];
+        visitors = visitors.filter(v => v.role !== 'school' || v.schoolBusRider !== true);
+      }
+    }
+  }
+
+  function drawSchoolStudents() {
+    if (!schoolBus.active) return;
+    schoolBus.students.forEach(s => {
+      if (s.room !== state.room || s.entered === false && schoolBus.phase === 'disembarking') return;
+      if (s.entered === false && schoolBus.phase !== 'disembarking') return;
+      if (s.boarded) return;
+      const bob = Math.sin(s.phase) * 1;
+      ctx.fillStyle = 'rgba(0,0,0,0.20)'; ctx.fillRect(Math.round(s.x - 5), Math.round(s.y + 7), 10, 3);
+      ctx.fillStyle = s.shirt; ctx.fillRect(Math.round(s.x - 5), Math.round(s.y - 2 + bob), 10, 9);
+      ctx.fillStyle = '#f2cbb0'; ctx.fillRect(Math.round(s.x - 4), Math.round(s.y - 9 + bob), 8, 7);
+      ctx.fillStyle = s.hair; ctx.fillRect(Math.round(s.x - 4), Math.round(s.y - 10 + bob), 8, 3);
+      ctx.font = '8px sans-serif'; ctx.textAlign = 'center'; ctx.fillText('🧒', s.x, s.y - 13 + bob);
+    });
+  }
+
   function spawnVisitors(type, count) {
+    if (type === 'school') {
+      startSchoolBus(count);
+      state.stats.visitsAccepted++;
+      state.coins += 35;
+      showToast(`🏫 ¡Llegó el grupo escolar! (+35 monedas de donación)`);
+      checkAchievements();
+      return;
+    }
     const shown = Math.min(count, 8);
     for (let i = 0; i < shown; i++) {
       const variant = type === 'senior' ? (i % 3) : null;
@@ -4922,6 +5129,8 @@
     // Renderizado
     drawRoom(state.room);
     drawVisitors();
+    drawSchoolStudents();
+    if (state.room === 'front_garden') drawSchoolBus();
     const catsHere = getActiveCatsInRoom().slice().sort((a, b) => a.y - b.y);
     catsHere.forEach(c => drawCatSprite(ctx, c, c.x, c.y, 1));
     drawParticles();
