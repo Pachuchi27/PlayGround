@@ -4689,14 +4689,17 @@
         s.path=[]; s.pathIndex=0;
       }
       if (s.active && s.mode==='disembark') {
-        // Leave the door toward the open garden/house route, independent of
-        // every other student.  As soon as this short disembark step completes,
-        // autonomous exploration is activated immediately for this student.
-        const doorExit = { x: bus.x + 118, y: bus.y + 38 };
+        // Leave the bus door by moving onto the FRONT paved path.  The route
+        // heads toward the house entrance (x=120, y=24), never toward the rear
+        // or underneath the bus.  Exploration starts on the very next frame.
+        const doorExit = { x: 120, y: 56 };
         const dx=doorExit.x-s.x, dy=doorExit.y-s.y, d=Math.hypot(dx,dy), step=38*dt;
         if (d<=step) {
           s.x=doorExit.x; s.y=doorExit.y;
           s.mode='explore'; s.wait=0;
+          s.targetRoom='living';
+          s.routeRooms=studentRoomRoute('front_garden','living');
+          s.routeIndex=0; s._doorTarget=null; s.path=[]; s.pathIndex=0;
           chooseIndependentStudentDestination(s);
           bus.activeIndex++; bus.stepWait=0.36;
         } else if (d>0) {
@@ -4807,18 +4810,26 @@
             if(moved<0.22) s.stuckTime=(s.stuckTime||0)+dt;
             else s.stuckTime=0;
             s.lastX=s.x;s.lastY=s.y;
-            if(s.stuckTime>2.8 || (s.room==='front_garden' && Math.hypot(s.x-(bus.x+82),s.y-(bus.y+25))<18)){
+            const besideBus=s.room==='front_garden' && (
+              s.x < bus.x + 150 && s.x > bus.x - 10 &&
+              s.y > bus.y - 20 && s.y < bus.y + 55
+            );
+            if(s.stuckTime>2.8 || besideBus){
               recalibrateStudent(s);
               // If recalculation starts in front_garden, force the route through
               // the nearest real door rather than allowing the student to orbit
               // the disembark point or stand on the sidewalk.
               if(s.room==='front_garden'){
-                const liveDoors=(ROOMS.front_garden.doors||[]).filter(d=>ROOMS[d.to]);
-                if(liveDoors.length){
-                  const door=liveDoors[(s.exploreChoice||0)%liveDoors.length];
+                // Front-garden exit is always the house entrance; students must
+                // never turn behind the bus or stop on the road.
+                const door=(ROOMS.front_garden.doors||[])[0];
+                if(door){
                   s.targetRoom=door.to;
                   s.routeRooms=studentRoomRoute('front_garden',door.to);
-                  s.routeIndex=0;s._doorTarget=null;s.path=[];s.pathIndex=0;s.wait=0;
+                  s.routeIndex=0;
+                  s._doorTarget=studentSafePoint('front_garden',120,56);
+                  s.path=buildStudentPath('front_garden',s,s._doorTarget);
+                  s.pathIndex=0;s.wait=0;
                 }
               }
             }
