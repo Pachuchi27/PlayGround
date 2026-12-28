@@ -3685,10 +3685,23 @@
           v.room = 'living';
         }
         if (v.schoolLeaving) {
-          v.facing = v.tx >= v.x ? 1 : -1;
-          v.x += v.facing * v.speed * dtReal;
-          v.y += Math.sign(v.ty - v.y) * Math.min(Math.abs(v.ty - v.y), v.speed * 0.55 * dtReal);
-          if (v.x < -10 || v.x > W + 10) return false;
+          if (!v.route) setStudentRoomRoute(v, 'front_garden');
+          if (v.route && moveStudentAlongRoute(v, dtReal)) {
+            if (v.room === 'front_garden') {
+              v.route = null;
+              v.schoolAtBus = true;
+            }
+            return true;
+          }
+          if (v.room === 'front_garden') {
+            v.tx = v.schoolExitDirection < 0 ? -12 : W + 12;
+            v.ty = 214;
+            const dx = v.tx - v.x;
+            v.facing = dx >= 0 ? 1 : -1;
+            v.x += v.facing * v.speed * dtReal;
+            v.y += Math.sign(v.ty - v.y) * Math.min(Math.abs(v.ty - v.y), v.speed * 0.55 * dtReal);
+            if (v.x < -10 || v.x > W + 10) return false;
+          }
           return true;
         }
 
@@ -3758,6 +3771,15 @@
       }
       if (v.role === 'school' && v.schoolVisitUntil && state.gameSeconds >= v.schoolVisitUntil) return false;
       if (v.role === 'school' && !v.schoolVisitUntil) v.schoolVisitUntil = state.gameSeconds + 86400;
+      if (profile.decisionTimer <= 0 || (!v.route && profile.activity === 'buscar gato')) {
+        const destination = findStudentDestination(v, null);
+        if (destination.roomId !== v.room) setStudentRoomRoute(v, destination.roomId);
+        else { v.tx = destination.x; v.ty = destination.y; }
+        profile.activityHistory.push({ room: v.room, at: state.gameSeconds, activity: profile.activity });
+        if (profile.activityHistory.length > 24) profile.activityHistory.shift();
+      }
+      if (v.route && moveStudentAlongRoute(v, dtReal)) return true;
+
       if (Math.hypot(v.tx - v.x, v.ty - v.y) < 6) {
         const spot = findFreeFloorSpot(v.room, 44, W - 44, 48, H - 34);
         v.tx = spot.x; v.ty = spot.y;
@@ -4264,6 +4286,14 @@
         curiosity: randInt(25, 100),
         energy: randInt(65, 100),
         memories: {},
+        roomPreferences: {
+          living: randInt(20, 60), catroom: randInt(35, 85), kitchen: randInt(-10, 35),
+          bedroom: randInt(-5, 45), bathroom: randInt(-25, 15), pantry: randInt(-20, 25),
+          terrace: randInt(15, 55), main_garden: randInt(20, 70), front_garden: randInt(10, 50)
+        },
+        activityHistory: [],
+        socialLinks: {},
+        preferredGroupSize: randInt(1, 4),
         activity: 'buscar gato',
         interactionTimer: 0,
         decisionTimer: rand(0.8, 2.5),
@@ -4356,6 +4386,122 @@
       if (length <= group.maxTrailLength) break;
       group.trail.shift();
     }
+  }
+
+  // Ruta física por el grafo de habitaciones. Nunca teletransporta: el alumno
+  // primero llega a la puerta, espera a que quede abierta y luego cruza al tx/ty indicado.
+  function findRoomPath(fromRoom, toRoom) {
+    if (!ROOMS[fromRoom] || !ROOMS[toRoom]) return null;
+    if (fromRoom === toRoom) return [];
+    const queue = [[fromRoom]];
+    const visited = new Set([fromRoom]);
+    while (queue.length) {
+      const path = queue.shift();
+      const roomId = path[path.length - 1];
+      for (const door of (ROOMS[roomId].doors || [])) {
+        if (visited.has(door.to)) continue;
+        const next = path.concat(door.to);
+        if (door.to === toRoom) return next;
+        visited.add(door.to);
+        queue.push(next);
+      }
+    }
+    return null;
+  }
+
+  function getDoorForRoute(roomId, nextRoom) {
+    return (ROOMS[roomId].doors || []).find(d => d.to === nextRoom) || null;
+  }
+
+  function countRoomOccupants(roomId, excludeId) {
+    return visitors.filter(v => v.room === roomId && v.schoolIdentity !== excludeId).length;
+  }
+
+  function findStudentDestination(student, preferredRoom) {
+    const profile = getStudentProfile(student);
+    let candidates = Object.keys(ROOMS).filter(id => id !== 'alley' && id !== 'cemetery');
+    if (preferredRoom && countRoomOccupants(preferredRoom, student.schoolIdentity) < 5) candidates.unshift(preferredRoom);
+    const choose = [];
+    candidates.forEach(roomId => {
+      const occupancy = countRoomOccupants(roomId, student.schoolIdentity);
+      let score = rand(-20, 20) - occupancy * 8;
+      if ((profile.roomPreferences || {})[roomId]) score += profile.roomPreferences[roomId];
+      choose.push({ roomId, score });
+    });
+    choose.sort((a, b) => b.score - a.score);
+    const targetRoom = choose[0] && choose[0].roomId;
+    const spot = findFreeFloorSpot(targetRoom, targetRoom === 'pantry' ? 114 : 36, targetRoom === 'pantry' ? 270 : W - 36, 48, H - 34);
+    return { roomId: targetRoom, x: spot.x, y: spot.y };
+  }
+
+  function setStudentRoomRoute(student, destinationRoom) {
+    const path = findRoomPath(student.room, destinationRoom);
+    if (!path || path.length === 0) {
+      const spot = findFreeFloorSpot(student.room, 36, W - 36, 48, H - 34);
+      student.tx = spot.x; student.ty = spot.y;
+      student.route = null;
+      return;
+    }
+    const route = [];
+    let current = student.room;
+    for (let i = 1; i < path.length; i++) {
+      const door = getDoorForRoute(current, path[i]);
+      if (!door) return;
+      route.push({ room: current, doorTo: door.to, x: door.x, y: door.y });
+      route.push({ room: door.to, doorTo: null, x: door.tx, y: door.ty });
+      current = door.to;
+    }
+    student.route = route;
+    student.routeIndex = 0;
+  }
+
+  function moveStudentAlongRoute(student, dtReal) {
+    if (!student.route || student.routeIndex >= student.route.length) {
+      const spot = findFreeFloorSpot(student.room, 36, W - 36, 48, H - 34);
+      student.tx = spot.x;
+      student.ty = spot.y;
+      return false;
+    }
+
+    const step = student.route[student.routeIndex];
+    if (step.doorTo) {
+      const door = getDoorForRoute(student.room, step.doorTo);
+      if (!door) { student.route = null; return false; }
+      const distance = dist(student.x, student.y, door.x, door.y);
+      if (distance > 7) {
+        const dx = door.x - student.x, dy = door.y - student.y;
+        const d = Math.max(1, Math.hypot(dx, dy));
+        student.facing = dx >= 0 ? 1 : -1;
+        student.x += dx / d * student.speed * dtReal;
+        student.y += dy / d * student.speed * dtReal;
+        resolveGroundCollisions(student, student.room);
+        return true;
+      }
+      triggerDoorOpen(student.room, door, true);
+      if ((door.openAmt || 0) < 0.72) return true;
+      const occupants = (ROOMS[student.room].doors || []).filter(d => d.to === step.doorTo).length;
+      if (countRoomOccupants(student.room, student.schoolIdentity) > 5 && occupants > 0) {
+        student.routeStall = (student.routeStall || 0) + dtReal;
+        if (student.routeStall > 2) student.routeIndex = Math.max(0, student.routeIndex - 1);
+        return true;
+      }
+      student.routeStall = 0;
+      student.routeIndex++;
+      return true;
+    }
+
+    student.room = step.room;
+    const dx = step.x - student.x, dy = step.y - student.y;
+    const d = Math.hypot(dx, dy);
+    if (d > 2) {
+      student.facing = dx >= 0 ? 1 : -1;
+      student.x += dx / d * Math.min(d, student.speed * dtReal);
+      student.y += dy / d * Math.min(d, student.speed * dtReal);
+      resolveGroundCollisions(student, student.room);
+      return true;
+    }
+    student.routeIndex++;
+    return true;
   }
 
   function spawnVisitors(type, count) {
