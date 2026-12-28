@@ -3145,8 +3145,14 @@
       ctx.fillStyle = 'rgba(0,0,0,0.22)';
       ctx.beginPath(); ctx.ellipse(v.x, v.y + 8, 6, 2.5, 0, 0, Math.PI * 2); ctx.fill();
       ctx.fillStyle = v.shirt; ctx.fillRect(Math.round(v.x - 5), Math.round(v.y - 2 + bob), 10, 9);
-      ctx.fillStyle = '#f2cbb0'; ctx.fillRect(Math.round(v.x - 4), Math.round(v.y - 9 + bob), 8, 7);
-      ctx.fillStyle = v.hair; ctx.fillRect(Math.round(v.x - 4), Math.round(v.y - 10 + bob), 8, 3);
+      if (v.schoolLeader) {
+        ctx.fillStyle = '#f2cbb0'; ctx.fillRect(Math.round(v.x - 4), Math.round(v.y - 9 + bob), 8, 7);
+        ctx.fillStyle = '#4b3027'; ctx.fillRect(Math.round(v.x - 4), Math.round(v.y - 10 + bob), 8, 3);
+        ctx.fillStyle = '#f4c95d'; ctx.fillRect(Math.round(v.x - 5), Math.round(v.y + 1 + bob), 10, 2);
+      } else {
+        ctx.fillStyle = '#f2cbb0'; ctx.fillRect(Math.round(v.x - 4), Math.round(v.y - 9 + bob), 8, 7);
+        ctx.fillStyle = v.hair; ctx.fillRect(Math.round(v.x - 4), Math.round(v.y - 10 + bob), 8, 3);
+      }
       ctx.font = '8px sans-serif'; ctx.textAlign = 'center';
       ctx.fillText(v.icon, v.x, v.y - 13 + bob);
     });
@@ -3604,6 +3610,33 @@
             particles.push({ room: v.room, x: (v.x + nearCat.x) * 0.5, y: v.y - 10, vx: rand(-4, 4), vy: -12, life: 0.75, col: '#ff7eb6', size: 2 });
           }
         }
+      }
+      if (v.schoolGroup) {
+        const group = v.schoolGroup;
+        let target;
+        if (v.schoolLeader) {
+          target = { x: v.tx, y: v.ty };
+        } else {
+          target = getSchoolTrailPoint(group.trail, v.schoolIndex * 15);
+        }
+        const dx = target.x - v.x, dy = target.y - v.y;
+        const distance = Math.hypot(dx, dy);
+        if (distance > 1) {
+          const step = Math.min(distance, v.speed * dtReal);
+          v.facing = dx >= 0 ? 1 : -1;
+          v.x += dx / distance * step;
+          v.y += dy / distance * step;
+          resolveGroundCollisions(v, v.room);
+        }
+        if (v.schoolLeader) {
+          recordSchoolLeaderPath(group, v);
+          if (distance < 6) {
+            const spot = findFreeFloorSpot(v.room, v.room === 'pantry' ? 122 : 32, v.room === 'pantry' ? 262 : W - 32, 48, H - 34);
+            v.tx = spot.x;
+            v.ty = spot.y;
+          }
+        }
+        return true;
       }
       if (Math.hypot(v.tx - v.x, v.ty - v.y) < 6) {
         const spot = findFreeFloorSpot(v.room, 44, W - 44, 48, H - 34);
@@ -4080,33 +4113,88 @@
     }
   }
 
+  function getSchoolTrailPoint(trail, distance) {
+    let walked = 0;
+    for (let i = trail.length - 1; i > 0; i--) {
+      const newer = trail[i], older = trail[i - 1];
+      const segment = Math.hypot(newer.x - older.x, newer.y - older.y);
+      if (walked + segment >= distance && segment > 0) {
+        const t = (distance - walked) / segment;
+        return { x: newer.x + (older.x - newer.x) * t, y: newer.y + (older.y - newer.y) * t };
+      }
+      walked += segment;
+    }
+    return trail[0] || { x: 192, y: 120 };
+  }
+
+  function recordSchoolLeaderPath(group, leader) {
+    const last = group.trail[group.trail.length - 1];
+    const distance = last ? Math.hypot(leader.x - last.x, leader.y - last.y) : Infinity;
+    if (distance >= 2) group.trail.push({ x: leader.x, y: leader.y });
+    while (group.trail.length > 2) {
+      let length = 0;
+      for (let i = group.trail.length - 1; i > 0; i--) {
+        length += Math.hypot(group.trail[i].x - group.trail[i - 1].x, group.trail[i].y - group.trail[i - 1].y);
+      }
+      if (length <= group.maxTrailLength) break;
+      group.trail.shift();
+    }
+  }
+
   function spawnVisitors(type, count) {
-    const shown = Math.min(count, 8);
+    const room = state.room === 'alley' || state.room === 'cemetery' ? 'living' : state.room;
+    const isSchool = type === 'school';
+    const studentCount = isSchool ? Math.min(count, 7) : Math.min(count, 8);
+    const shown = isSchool ? studentCount + 1 : studentCount;
+    const group = isSchool ? {
+      direction: Math.random() < 0.5 ? 1 : -1,
+      trail: [],
+      maxTrailLength: studentCount * 15 + 24
+    } : null;
+    const roomMinX = room === 'pantry' ? 114 : 24;
+    const roomMaxX = room === 'pantry' ? 270 : W - 24;
+    const lineY = randInt(90, 170);
+    const leaderX = group ? (group.direction > 0 ? -10 : W + 10) : 0;
+    if (group) {
+      for (let d = group.maxTrailLength; d >= 0; d -= 2) {
+        group.trail.push({ x: leaderX - group.direction * d, y: lineY });
+      }
+    }
+
     for (let i = 0; i < shown; i++) {
+      const schoolLeader = isSchool && i === 0;
+      const schoolIndex = isSchool ? i : -1;
       const variant = type === 'senior' ? (i % 3) : null;
       const paletteIdx = type === 'senior' ? (i < 3 ? 0 : randInt(0, 3)) : 0;
-      visitors.push({
+      const x = isSchool ? leaderX - group.direction * schoolIndex * 15 : randInt(160, 224);
+      const schoolTarget = isSchool ? findFreeFloorSpot(room, roomMinX + 8, roomMaxX - 8, 48, H - 34) : null;
+      const visitor = {
         role: type,
+        schoolLeader,
+        schoolIndex,
+        schoolGroup: group,
         variant,
         paletteIdx,
         elderStyle: variant,
         seniorStyle: variant,
-        facing: 1,
+        facing: isSchool ? group.direction : 1,
         petTimer: 0,
         heartCooldown: 0,
-        room: state.room === 'alley' || state.room === 'cemetery' ? 'living' : state.room,
-        x: randInt(160, 224), y: 205,
-        tx: randInt(50, 330), ty: randInt(60, 180),
-        speed: type === 'senior' ? 14 : (type === 'school' ? 28 : 24),
-        shirt: type === 'school' ? '#4da6ff' : (type === 'helper' ? '#6bd18a' : '#c99ef5'),
+        room,
+        x, y: isSchool ? lineY : 205,
+        tx: isSchool ? schoolTarget.x : randInt(50, 330),
+        ty: isSchool ? schoolTarget.y : randInt(60, 180),
+        speed: type === 'senior' ? 14 : (isSchool ? (schoolLeader ? 28 : 38) : 24),
+        shirt: schoolLeader ? '#df8c4f' : (type === 'school' ? '#4da6ff' : (type === 'helper' ? '#6bd18a' : '#c99ef5')),
         hair: type === 'senior' ? '#e6e6e6' : '#3a2b22',
-        icon: type === 'school' ? '🧒' : (type === 'helper' ? '🧹' : '💘'),
+        icon: schoolLeader ? '👩‍🏫' : (type === 'school' ? '🧒' : (type === 'helper' ? '🧹' : '💘')),
         life: 35, phase: rand(0, 6)
-      });
+      };
+      visitors.push(visitor);
     }
     state.stats.visitsAccepted++;
     state.coins += 35;
-    showToast(`🎉 ¡Llegaron los visitantes! (+35 monedas de donación)`);
+    showToast(isSchool ? '🏫 ¡La maestra guía a sus alumnos en fila!' : '🎉 ¡Llegaron los visitantes! (+35 monedas de donación)');
     checkAchievements();
   }
 
