@@ -764,6 +764,7 @@
   let bathState = { catId: null, step: 0 };
   let particles = [];
   let visitors = [];
+  let schoolBus = null;
   let lastFrameTime = performance.now();
   let lastSaveTime = 0;
 
@@ -3990,6 +3991,8 @@
       return true;
     });
 
+    updateSchoolBus(dtReal, nowDay);
+
     // Actualizar partículas
     particles = particles.filter(pt => {
       pt.x += pt.vx * dtReal; pt.y += pt.vy * dtReal; pt.life -= dtReal;
@@ -4489,6 +4492,146 @@
     checkAchievements();
   }
 
+  function startSchoolBus(count) {
+    if (schoolBus) return;
+    schoolBus = {
+      x: W + 112, y: 192, phase: 'arriving', doorOpen: false,
+      wheelPhase: 0, suspension: 0, clock: 0, activeIndex: 0, stepWait: 0,
+      dueDay: null, smokeTimer: 0, smoke: [],
+      students: Array.from({ length: Math.min(count, 8) }, (_, i) => ({
+        variant: i % STUDENT_PALETTES.length, x: 0, y: 0, active: false, done: false
+      }))
+    };
+  }
+
+  function updateSchoolBus(dt, nowDay) {
+    const bus = schoolBus;
+    if (!bus) return;
+    bus.wheelPhase += dt * (bus.phase === 'arriving' || bus.phase === 'departing' ? 13 : 0.8);
+    bus.suspension = Math.sin(bus.wheelPhase * 0.45) * (bus.phase === 'arriving' || bus.phase === 'departing' ? 1.2 : 0.35);
+    bus.smoke = bus.smoke.filter(p => {
+      p.x += p.vx * dt; p.y += p.vy * dt; p.life -= dt;
+      return p.life > 0;
+    });
+    if (bus.phase === 'arriving' || bus.phase === 'departing') {
+      bus.smokeTimer -= dt;
+      if (bus.smokeTimer <= 0) {
+        bus.smokeTimer = 0.16;
+        bus.smoke.push({ x: bus.x + 105, y: bus.y + 17, vx: rand(8, 18), vy: rand(-9, -3), life: rand(0.35, 0.65), size: randInt(2, 4) });
+      }
+    }
+
+    if (bus.phase === 'arriving') {
+      bus.x = Math.max(72, bus.x - 104 * dt);
+      if (bus.x <= 72) {
+        bus.x = 72; bus.phase = 'unloading'; bus.doorOpen = true;
+        bus.activeIndex = 0; bus.stepWait = 0.45;
+      }
+      return;
+    }
+
+    if (bus.phase === 'unloading' || bus.phase === 'loading') {
+      bus.stepWait = Math.max(0, bus.stepWait - dt);
+      const student = bus.students[bus.activeIndex];
+      if (student && bus.stepWait <= 0) {
+        if (!student.active) {
+          student.active = true;
+          student.x = bus.phase === 'unloading' ? bus.x + 72 : 120;
+          student.y = bus.phase === 'unloading' ? 211 : 39;
+        }
+        const targetX = bus.phase === 'unloading' ? 120 : bus.x + 72;
+        const targetY = bus.phase === 'unloading' ? 36 : 211;
+        const dx = targetX - student.x, dy = targetY - student.y;
+        const distance = Math.hypot(dx, dy);
+        student.phase = (student.phase || 0) + dt * 10;
+        if (distance <= 48 * dt) {
+          student.x = targetX; student.y = targetY;
+          student.active = false; student.done = true;
+          bus.activeIndex++; bus.stepWait = 0.38;
+        } else if (distance > 0) {
+          student.x += dx / distance * 48 * dt;
+          student.y += dy / distance * 48 * dt;
+        }
+      }
+      if (bus.activeIndex >= bus.students.length && bus.stepWait <= 0) {
+            if (bus.phase === 'unloading') {
+          bus.phase = 'parked'; bus.doorOpen = false;
+          bus.dueDay = nowDay + 1;
+          showToast('🚌 El autobús escolar permanecerá estacionado por el día completo.');
+        } else {
+          bus.phase = 'departing'; bus.doorOpen = false;
+        }
+      }
+      return;
+    }
+
+    if (bus.phase === 'parked' && nowDay >= bus.dueDay) {
+      bus.phase = 'loading'; bus.doorOpen = true;
+      bus.activeIndex = 0; bus.stepWait = 0.5;
+      bus.students.forEach(s => { s.done = false; s.active = false; });
+    } else if (bus.phase === 'departing') {
+      bus.x -= 116 * dt;
+      if (bus.x < -120) schoolBus = null;
+    }
+  }
+
+  function drawSchoolBus() {
+    const bus = schoolBus;
+    if (!bus) return;
+    bus.smoke.forEach(p => {
+      ctx.fillStyle = `rgba(185,190,192,${Math.max(0, p.life).toFixed(2)})`;
+      ctx.fillRect(Math.round(p.x), Math.round(p.y), p.size, p.size);
+    });
+    const x = Math.round(bus.x), y = Math.round(bus.y + bus.suspension);
+    ctx.save();
+    ctx.fillStyle = 'rgba(0,0,0,0.22)';
+    ctx.fillRect(x + 5, y + 39, 101, 4);
+    // Carrocería escolar amarilla de silueta pixelada, orientada hacia la izquierda.
+    ctx.fillStyle = '#b87518'; ctx.fillRect(x + 2, y + 10, 104, 25);
+    ctx.fillStyle = '#f2bd32'; ctx.fillRect(x + 5, y + 5, 96, 29);
+    ctx.fillStyle = '#ffd94b'; ctx.fillRect(x + 8, y + 3, 89, 5);
+    ctx.fillStyle = '#e5a923'; ctx.fillRect(x + 2, y + 29, 103, 5);
+    // Parabrisas y ventanillas.
+    ctx.fillStyle = '#303d52'; ctx.fillRect(x + 7, y + 10, 14, 12);
+    ctx.fillStyle = '#8ed0dc'; ctx.fillRect(x + 9, y + 11, 10, 8);
+    ctx.fillStyle = '#34445a'; ctx.fillRect(x + 25, y + 9, 15, 11);
+    ctx.fillRect(x + 43, y + 9, 15, 11);
+    ctx.fillRect(x + 61, y + 9, 13, 11);
+    ctx.fillStyle = '#a4dce4';
+    ctx.fillRect(x + 27, y + 11, 11, 7); ctx.fillRect(x + 45, y + 11, 11, 7); ctx.fillRect(x + 63, y + 11, 9, 7);
+    // Puerta lateral corrediza que se abre para el grupo.
+    ctx.fillStyle = bus.doorOpen ? '#293747' : '#d99d20';
+    ctx.fillRect(x + 77, y + 8, 13, 23);
+    if (bus.doorOpen) {
+      ctx.fillStyle = '#5b7a82'; ctx.fillRect(x + 79, y + 10, 9, 18);
+      ctx.fillStyle = '#b9edf0'; ctx.fillRect(x + 80, y + 11, 7, 7);
+    } else {
+      ctx.fillStyle = '#a4dce4'; ctx.fillRect(x + 79, y + 10, 9, 7);
+    }
+    // Franja roja, luces y defensa frontal.
+    ctx.fillStyle = '#c83d32'; ctx.fillRect(x + 23, y + 23, 73, 3);
+    ctx.fillStyle = '#f8f0db'; ctx.fillRect(x + 3, y + 22, 4, 4);
+    ctx.fillStyle = '#d84b35'; ctx.fillRect(x + 3, y + 28, 4, 3);
+    ctx.fillStyle = '#d5d8d8'; ctx.fillRect(x, y + 31, 8, 3);
+    ctx.fillStyle = '#252b32';
+    [24, 84].forEach(wx => {
+      ctx.beginPath(); ctx.arc(x + wx, y + 35, 8, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#aeb4b6'; ctx.beginPath(); ctx.arc(x + wx, y + 35, 4, 0, Math.PI * 2); ctx.fill();
+      const a = bus.wheelPhase;
+      ctx.strokeStyle = '#555c61'; ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.moveTo(x + wx, y + 35); ctx.lineTo(x + wx + Math.cos(a) * 3, y + 35 + Math.sin(a) * 3); ctx.stroke();
+      ctx.fillStyle = '#252b32';
+    });
+    ctx.fillStyle = '#20252c'; ctx.font = 'bold 6px monospace'; ctx.textAlign = 'center';
+    ctx.fillText('SCHOOL', x + 49, y + 30);
+    ctx.restore();
+
+    bus.students.forEach(s => {
+      if (!s.active) return;
+      drawSchoolStudent({ x:s.x, y:s.y, tx:s.x + (bus.phase === 'unloading' ? -4 : 4), ty:s.y, facing:bus.phase === 'unloading' ? -1 : 1, variant:s.variant, phase:s.phase || 0 });
+    });
+  }
+
   /* =========================================================
      9. LOGROS Y NOTIFICACIONES
      ========================================================= */
@@ -4950,7 +5093,10 @@
     const m = state.messages.find(x => x.id === id);
     if (!m || m.status !== 'pendiente') return;
     m.status = ok ? 'aceptada' : 'rechazada';
-    if (ok) spawnVisitors(m.visitType, m.count);
+    if (ok) {
+      spawnVisitors(m.visitType, m.count);
+      if (m.visitType === 'school') startSchoolBus(m.count);
+    }
     saveGame(true);
     openPhone('inbox');
   };
@@ -5380,6 +5526,7 @@
     // Renderizado
     drawRoom(state.room);
     drawVisitors();
+    if (state.room === 'front_garden') drawSchoolBus();
     const catsHere = getActiveCatsInRoom().slice().sort((a, b) => a.y - b.y);
     catsHere.forEach(c => drawCatSprite(ctx, c, c.x, c.y, 1));
     drawParticles();
