@@ -2,11 +2,7 @@
 <html lang="es">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
-<meta name="theme-color" content="#14121a">
-<meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="mobile-web-app-capable" content="yes">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%231c1826'/%3E%3Ctext x='32' y='47' font-size='38' text-anchor='middle'%3E%F0%9F%90%BE%3C/text%3E%3C/svg%3E">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
 <title>Tiny Paws Refugio — Simulador Felino Pixel Art 2D</title>
 <style>
   :root {
@@ -25,13 +21,12 @@
   html, body {
     margin: 0; padding: 0; width: 100%; height: 100%;
     overflow: hidden; background: var(--bg); color: var(--text);
-    overscroll-behavior: none; touch-action: manipulation;
     font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   }
   #gameWrap {
     position: fixed; inset: 0;
     display: flex; align-items: center; justify-content: center;
-    background: radial-gradient(ellipse at 50% 45%, #191521 0%, #100e15 72%);
+    background: #100e15;
   }
   #gameCanvas {
     image-rendering: pixelated;
@@ -44,7 +39,7 @@
 
   /* HUD MINIMALISTA: Reloj arriba-izq y 5 herramientas abajo-der */
   #hudClock {
-    position: fixed; top: max(10px, env(safe-area-inset-top)); left: max(10px, env(safe-area-inset-left)); z-index: 20;
+    position: fixed; top: 10px; left: 10px; z-index: 20;
     background: var(--panel); border: 1px solid var(--border);
     border-radius: 12px; padding: 6px 11px;
     display: flex; align-items: center; gap: 7px;
@@ -57,20 +52,19 @@
     display: none;
   }
   #zonePill {
-    position: fixed; top: max(10px, env(safe-area-inset-top)); right: max(10px, env(safe-area-inset-right)); z-index: 20;
+    position: fixed; top: 10px; right: 10px; z-index: 20;
     background: var(--panel); border: 1px solid var(--border);
     border-radius: 12px; padding: 6px 10px; font-size: 11px; font-weight: 600;
     display: none; backdrop-filter: blur(6px);
   }
   #editBanner {
-    position: fixed; top: max(48px, calc(env(safe-area-inset-top) + 40px)); left: 50%; transform: translateX(-50%); z-index: 22;
+    position: fixed; top: 48px; left: 50%; transform: translateX(-50%); z-index: 22;
     background: rgba(34, 28, 46, 0.95); border: 1px solid var(--accent);
     border-radius: 12px; padding: 6px 12px; font-size: 11px;
-    display: none; align-items: center; justify-content: center; flex-wrap: wrap; gap: 8px;
-    max-width: calc(100vw - 16px); box-shadow: 0 6px 18px rgba(0,0,0,0.45);
+    display: none; align-items: center; gap: 8px;
   }
   #hudTools {
-    position: fixed; bottom: max(10px, env(safe-area-inset-bottom)); right: max(10px, env(safe-area-inset-right)); z-index: 20;
+    position: fixed; bottom: 10px; right: 10px; z-index: 20;
     background: var(--panel); border: 1px solid var(--border);
     border-radius: 14px; padding: 5px;
     display: flex; align-items: center; gap: 5px;
@@ -101,7 +95,7 @@
 
   /* NOTIFICACIONES Y LOGROS */
   #toastStack {
-    position: fixed; top: max(52px, calc(env(safe-area-inset-top) + 44px)); left: max(10px, env(safe-area-inset-left)); z-index: 50;
+    position: fixed; top: 52px; left: 10px; z-index: 50;
     display: flex; flex-direction: column; gap: 6px; pointer-events: none;
     max-width: min(300px, 86vw);
   }
@@ -186,35 +180,12 @@
     display: none; align-items: center; justify-content: center;
     flex-direction: column; gap: 10px; font-size: 16px; font-weight: 700;
   }
-  button { touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
-
-  /* Ajustes para celulares: zonas táctiles cómodas, notch y textos sin solaparse */
-  @media (max-width: 560px) {
-    .tool-btn { width: 44px; height: 44px; }
-    #zonePill {
-      top: max(46px, calc(env(safe-area-inset-top) + 38px));
-      right: max(10px, env(safe-area-inset-right));
-      max-width: calc(100vw - 20px);
-      padding: 5px 9px; font-size: 10px;
-      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-    }
-    #toastStack { top: max(80px, calc(env(safe-area-inset-top) + 72px)); max-width: calc(100vw - 20px); }
-    .btn { padding: 8px 11px; font-size: 12px; }
-    .tab-btn { padding: 8px 10px; font-size: 11px; }
-    .close-btn { padding: 7px 10px; }
-    .sheet-overlay { width: calc(100vw - 16px); max-height: 78vh; }
-    .modal-box { width: calc(100vw - 16px); max-height: 82vh; }
-  }
-  @media (max-height: 460px) {
-    .modal-box { max-height: 94vh; }
-    .sheet-overlay { max-height: 92vh; }
-  }
 </style>
 </head>
 <body>
 
 <div id="gameWrap">
-  <canvas id="gameCanvas" width="384" height="240" role="application" aria-label="Tiny Paws Refugio: toca a los gatos, las puertas y los objetos para interactuar"></canvas>
+  <canvas id="gameCanvas" width="384" height="240"></canvas>
 </div>
 
 <!-- HUD MINIMALISTA: Reloj arriba izquierda -->
@@ -287,7 +258,6 @@
   const pick = arr => arr[Math.floor(Math.random() * arr.length)];
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
   const dist = (x1, y1, x2, y2) => Math.hypot(x2 - x1, y2 - y1);
-  const escHtml = v => String(v ?? '').replace(/[&<>"']/g, ch => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[ch]));
 
   /* Sombreado orgánico pixel art estilo 90770.jpg */
   function shadeHex(hex, amt) {
@@ -304,7 +274,6 @@
     if (!state.settings.sfx || state.settings.masterVol <= 0) return;
     try {
       if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-      if (audioCtx.state === 'suspended') audioCtx.resume().catch(() => {});
       const o = audioCtx.createOscillator();
       const g = audioCtx.createGain();
       o.type = type; o.frequency.value = freq;
@@ -318,13 +287,11 @@
 
   function resizeCanvas() {
     const scale = Math.min(window.innerWidth / W, window.innerHeight / H);
-    // En pantallas muy angostas (p. ej. 320 px) también se reduce para que nunca se recorte.
-    const finalScale = Math.max(0.25, scale);
+    const finalScale = Math.max(1, scale);
     canvas.style.width = Math.floor(W * finalScale) + 'px';
     canvas.style.height = Math.floor(H * finalScale) + 'px';
   }
   window.addEventListener('resize', resizeCanvas);
-  window.addEventListener('orientationchange', () => setTimeout(resizeCanvas, 60));
   resizeCanvas();
 
   /* =========================================================
@@ -605,76 +572,13 @@
     cat.y = clamp(cat.y, 30, H - 20);
   }
 
-  const rectsOverlap = (a, b) => a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
-
-  /* Límites interiores de cada habitación (la despensa es más estrecha que el resto). */
-  function getRoomInnerBounds(roomId) {
-    if (roomId === 'pantry') return { left: 96, right: 288, top: 26, bottom: H - 14 };
-    return { left: 14, right: W - 14, top: 22, bottom: H - 14 };
-  }
-
-  function getItemFootprint(def, rot = 0) {
-    return rot ? { w: def.h, h: def.w } : { w: def.w, h: def.h };
-  }
-
-  /* Mantiene un mueble dentro de la zona caminable y lejos de las puertas. */
-  function clampPlacedItem(it) {
-    const def = SHOP_ITEMS.find(s => s.id === it.itemId) || SHOP_ITEMS[0];
-    const { w, h } = getItemFootprint(def, it.rot);
-    const b = getRoomInnerBounds(it.room);
-    const halfW = Math.min(w / 2 + 7, (b.right - b.left) / 2);
-    const halfH = Math.min(h / 2 + 7, (b.bottom - b.top) / 2);
-    const safeX = Number.isFinite(it.x) ? it.x : (b.left + b.right) / 2;
-    const safeY = Number.isFinite(it.y) ? it.y : (b.top + b.bottom) / 2;
-    it.x = Math.round(clamp(safeX, b.left + halfW, b.right - halfW));
-    it.y = Math.round(clamp(safeY, b.top + halfH, b.bottom - halfH));
-    return it;
-  }
-
-  /* Busca un hueco libre para un mueble completo, considerando muebles fijos, colocados y puertas. */
-  function findItemPlacementSpot(roomId, def, rot = 0) {
-    const { w, h } = getItemFootprint(def, rot);
-    const b = getRoomInnerBounds(roomId);
-    const minX = b.left + w / 2 + 8, maxX = b.right - w / 2 - 8;
-    const minY = b.top + h / 2 + 10, maxY = b.bottom - h / 2 - 10;
-    const cols = getRoomColliders(roomId);
-    const doorZones = ((ROOMS[roomId] && ROOMS[roomId].doors) || []).map(d => ({ x: d.x - 18, y: d.y - 18, w: 36, h: 36 }));
-    const fits = (x, y) => {
-      const rect = { x: x - w / 2 - 4, y: y - h / 2 - 4, w: w + 8, h: h + 8 };
-      if (doorZones.some(d => rectsOverlap(rect, d))) return false;
-      return !cols.some(c => rectsOverlap(rect, c));
-    };
-    for (let i = 0; i < 140; i++) {
-      const x = rand(minX, maxX), y = rand(minY, maxY);
-      if (fits(x, y)) return { x: Math.round(x), y: Math.round(y) };
-    }
-    // Respaldo determinista por cuadrícula para habitaciones ya muy llenas.
-    for (let y = maxY; y >= minY; y -= 8) {
-      for (let x = minX; x <= maxX; x += 8) {
-        if (fits(x, y)) return { x: Math.round(x), y: Math.round(y) };
-      }
-    }
-    return { x: Math.round((minX + maxX) / 2), y: Math.round((minY + maxY) / 2) };
-  }
-
   function findFreeFloorSpot(roomId, minX, maxX, minY, maxY) {
     const cols = getRoomColliders(roomId);
-    for (let tries = 0; tries < 28; tries++) {
+    for (let tries = 0; tries < 22; tries++) {
       const rx = randInt(minX, maxX), ry = randInt(minY, maxY);
       if (!cols.some(c => isPointInCollider(rx, ry, c, 6))) return { x: rx, y: ry };
     }
-    // Nunca devolver el centro a ciegas: recorrer la sala hasta hallar un punto libre.
-    for (let y = maxY; y >= minY; y -= 8) {
-      for (let x = minX; x <= maxX; x += 10) {
-        if (!cols.some(c => isPointInCollider(x, y, c, 6))) return { x, y };
-      }
-    }
-    return { x: Math.round((minX + maxX) / 2), y: Math.round((minY + maxY) / 2) };
-  }
-
-  function findVisitorSpot(roomId) {
-    const narrow = roomId === 'pantry';
-    return findFreeFloorSpot(roomId, narrow ? 118 : 44, narrow ? W - 118 : W - 44, 48, H - 34);
+    return { x: 192, y: 120 };
   }
 
   function findBestPeacefulNest(cat) {
@@ -764,14 +668,12 @@
   let bathState = { catId: null, step: 0 };
   let particles = [];
   let visitors = [];
-  let schoolBus = null;
-  const schoolBusQueue = [];
   let lastFrameTime = performance.now();
   let lastSaveTime = 0;
 
   function createFreshState() {
     return {
-      version: 10,
+      version: 9,
       room: 'living',
       gameSeconds: 8 * 3600, // Día 1, 08:00:00 (1 día = 86400s de juego = 60s reales a x1)
       speed: 1,
@@ -803,9 +705,6 @@
       messages: [
         { id:'m_welcome', from:'Refugio', icon:'🏠', type:'info', text:'¡Bienvenido a Tiny Paws Refugio! Toca a tu gato para abrir su ficha o usa el celular para explorar el Callejón y recibir visitas.', day:1, status:'leido', unread:false }
       ],
-      eventsEnabled: { school:true, elderly:true },
-      eventSchedule: [],
-      nextVisitRequestAt: 8 * 3600 + 0.55 * 86400,
       visitCooldown: 0,
       discoveredBreeds: {},
       discoveredSecrets: {},
@@ -820,70 +719,12 @@
       bathMirrorLed: true,
       bedroomLampsOn: true,
       kitchenBall: { x: 136, y: 120 },
-      started: false,
-      activeSlot: null
+      started: false
     };
   }
 
   function getGameDay() { return Math.floor(state.gameSeconds / 86400) + 1; }
   function getDayFrac() { return (state.gameSeconds % 86400) / 86400; }
-
-  /* Normaliza partidas antiguas o incompletas sin perder el progreso del jugador. */
-  function normalizeState(raw) {
-    const fresh = createFreshState();
-    const defaults = { stats: fresh.stats, settings: fresh.settings, inventory: fresh.inventory, kitchenBall: fresh.kitchenBall };
-    const source = (raw && typeof raw === 'object') ? raw : {};
-    const s = Object.assign(fresh, source);
-    s.stats = Object.assign({}, defaults.stats, (source.stats && typeof source.stats === 'object') ? source.stats : {});
-    s.settings = Object.assign({}, defaults.settings, (source.settings && typeof source.settings === 'object') ? source.settings : {});
-    s.kitchenBall = Object.assign({}, defaults.kitchenBall, (source.kitchenBall && typeof source.kitchenBall === 'object') ? source.kitchenBall : {});
-    s.eventsEnabled = Object.assign({ school:true, elderly:true }, source.eventsEnabled && typeof source.eventsEnabled === 'object' ? source.eventsEnabled : {});
-    s.eventsEnabled.school = s.eventsEnabled.school !== false;
-    s.eventsEnabled.elderly = s.eventsEnabled.elderly !== false;
-    if (!Array.isArray(s.eventSchedule)) s.eventSchedule = [];
-    s.eventSchedule = s.eventSchedule.filter(e => e && e.id && ['school','senior'].includes(e.visitType) && Number.isFinite(Number(e.scheduledAt)));
-    s.nextVisitRequestAt = Number.isFinite(Number(s.nextVisitRequestAt)) ? Number(s.nextVisitRequestAt) : (Number(source.gameSeconds) || 8 * 3600) + 0.55 * 86400;
-
-    ['cats','alleyCats','cemeteryCats','pendingRescueQueue','memorialCats','memorialBoxes','memorialFlowers','cemeteryGraves','poops','placedItems','pendingOrders','deliveryBoxes','messages'].forEach(k => {
-      if (!Array.isArray(s[k])) s[k] = [];
-    });
-    ['discoveredBreeds','discoveredSecrets','discoveredShinys','achievements'].forEach(k => {
-      if (!s[k] || typeof s[k] !== 'object' || Array.isArray(s[k])) s[k] = {};
-    });
-
-    if (source.inventory && typeof source.inventory === 'object' && !Array.isArray(source.inventory)) {
-      s.inventory = {};
-      SHOP_ITEMS.forEach(def => {
-        const q = Math.floor(Number(source.inventory[def.id]) || 0);
-        if (q > 0) s.inventory[def.id] = q;
-      });
-    } else {
-      s.inventory = Object.assign({}, defaults.inventory);
-    }
-
-    s.placedItems = s.placedItems
-      .filter(it => it && SHOP_ITEMS.some(def => def.id === it.itemId) && ROOMS[it.room] && it.room !== 'alley' && it.room !== 'cemetery')
-      .map(it => clampPlacedItem({
-        uid: it.uid || ('pl_' + Math.random().toString(36).slice(2, 9)),
-        itemId: it.itemId,
-        room: it.room,
-        x: Number(it.x), y: Number(it.y),
-        rot: it.rot ? 1 : 0,
-        durability: Number.isFinite(it.durability) ? clamp(it.durability, 10, 100) : 100
-      }));
-
-    if (!ROOMS[s.room]) s.room = 'living';
-    s.gameSeconds = Number.isFinite(Number(s.gameSeconds)) ? Math.max(0, Number(s.gameSeconds)) : 8 * 3600;
-    s.coins = Number.isFinite(Number(s.coins)) ? Math.max(0, Math.floor(Number(s.coins))) : 250;
-    s.nextId = Number.isFinite(Number(s.nextId)) ? Math.max(1, Math.floor(Number(s.nextId))) : 1;
-    s.speed = [1, 2, 3, 5].includes(Number(s.speed)) ? Number(s.speed) : 1;
-    s.settings.masterVol = clamp(Number(s.settings.masterVol), 0, 1);
-    if (!Number.isFinite(s.settings.masterVol)) s.settings.masterVol = 0.7;
-    s.settings.sfx = s.settings.sfx !== false;
-    s.activeSlot = Number.isInteger(s.activeSlot) && s.activeSlot >= 0 && s.activeSlot <= 2 ? s.activeSlot : null;
-    s.version = 10;
-    return s;
-  }
 
   function saveGame(silent = true) {
     try {
@@ -897,8 +738,8 @@
       const raw = localStorage.getItem(SAVE_KEY);
       if (!raw) return false;
       const parsed = JSON.parse(raw);
-      if (parsed && Array.isArray(parsed.cats)) {
-        state = normalizeState(parsed);
+      if (parsed && parsed.cats) {
+        state = Object.assign(createFreshState(), parsed);
         return true;
       }
     } catch (_) {}
@@ -3123,25 +2964,18 @@
       { main: '#ea8cc5', dark: '#d15fa4', shoe: '#c94c93' }, // Rosa clásico (ref. 90883.jpg)
       { main: '#c69ce8', dark: '#9e72c7', shoe: '#8b5fb5' }, // Lila suave
       { main: '#8cc5ea', dark: '#5e9bc4', shoe: '#4c86ad' }, // Celeste pastel
-      { main: '#f09484', dark: '#cc6a5a', shoe: '#b55848' }, // Coral suave
-      { main: '#66c5a2', dark: '#3f9f80', shoe: '#358568' }, // Verde agua
-      { main: '#e5c26c', dark: '#c29b43', shoe: '#a58135' }  // Dorado suave
+      { main: '#f09484', dark: '#cc6a5a', shoe: '#b55848' }  // Coral suave
     ],
     1: [
       { main: '#bd913c', dark: '#8f6926', pants: '#80a199', pantsDark: '#5e7d76' }, // Ocre/mostaza (ref. 90884.jpg)
       { main: '#7a8c45', dark: '#58662e', pants: '#89a39b', pantsDark: '#637d75' }, // Verde oliva
       { main: '#c46b48', dark: '#964a2e', pants: '#889fa8', pantsDark: '#627982' }, // Terracota
-      { main: '#5f7a94', dark: '#42586e', pants: '#93a6a0', pantsDark: '#6c807a' }, // Azul pizarra
-      { main: '#7b61a8', dark: '#59447f', pants: '#9d99b6', pantsDark: '#767293' }, // Morado
-      { main: '#b76b82', dark: '#88495a', pants: '#9aaeb1', pantsDark: '#72878a' }  // Malva
+      { main: '#5f7a94', dark: '#42586e', pants: '#93a6a0', pantsDark: '#6c807a' }  // Azul pizarra
     ],
     2: [
       { main: '#2b2422', light: '#453b37', shirt: '#6ec5e8', pants: '#1e355e' }, // Marrón oscuro/carbón (ref. 90885.jpg)
       { main: '#1f2c47', light: '#334569', shirt: '#e6f2fa', pants: '#17233b' }, // Azul marino
-      { main: '#4a1f28', light: '#6b2f3c', shirt: '#8fd1eb', pants: '#1e3152' }, // Borgoña
-      { main: '#315d50', light: '#477768', shirt: '#f2dfad', pants: '#263f48' }, // Verde botella
-      { main: '#5d5369', light: '#776b83', shirt: '#cfe7e4', pants: '#3e4a62' }, // Gris púrpura
-      { main: '#3e4f71', light: '#596d93', shirt: '#f3c98f', pants: '#263550' }  // Azul grisáceo
+      { main: '#4a1f28', light: '#6b2f3c', shirt: '#8fd1eb', pants: '#1e3152' }  // Borgoña
     ]
   };
 
@@ -3298,207 +3132,6 @@
     ctx.restore();
   }
 
-  const STUDENT_PALETTES = [
-    { hair:'#a54b30', skin:'#f2c4a2', clothes:'#b9383d', accent:'#f3e5c8', pants:'#31527d', shoes:'#4a3024' },
-    { hair:'#4b2a20', skin:'#f1c8a5', clothes:'#38a8ca', accent:'#ebc75f', pants:'#26304a', shoes:'#4a2e20' },
-    { hair:'#e9b84f', skin:'#f5d4ae', clothes:'#c572d4', accent:'#ffe181', pants:'#e7e1cf', shoes:'#8c78a4' },
-    { hair:'#322625', skin:'#8a563e', clothes:'#cc6e35', accent:'#e7c84f', pants:'#35527a', shoes:'#3a2921' },
-    { hair:'#d5ae78', skin:'#f1d2a8', clothes:'#9b70b5', accent:'#4fc6bc', pants:'#356574', shoes:'#665349' },
-    { hair:'#7d3d2d', skin:'#f2c0a1', clothes:'#f1f0e8', accent:'#c93c43', pants:'#d0d7df', shoes:'#8b3e32' },
-    { hair:'#2d2436', skin:'#f1c3a6', clothes:'#25a77b', accent:'#d94882', pants:'#35678a', shoes:'#302a29' },
-    { hair:'#8e553b', skin:'#f3c7a4', clothes:'#69bdce', accent:'#f7ead2', pants:'#6c4b37', shoes:'#3a3029' },
-    { hair:'#4b2d21', skin:'#f1d2b1', clothes:'#50a8c8', accent:'#f5dd58', pants:'#35527a', shoes:'#f0eee5' },
-    { hair:'#c75f48', skin:'#f5d5aa', clothes:'#cb3d48', accent:'#f7a8a1', pants:'#315c72', shoes:'#9e6b45' }
-  ];
-
-  function drawSchoolStudent(v) {
-    const style = ((typeof v.variant === 'number' ? v.variant : 0) % STUDENT_PALETTES.length + STUDENT_PALETTES.length) % STUDENT_PALETTES.length;
-    const pal = STUDENT_PALETTES[style];
-    const dir = (v.facing || 1) >= 0 ? 1 : -1;
-    const walking = Math.hypot((v.tx || v.x) - v.x, (v.ty || v.y) - v.y) > 5;
-    const step = walking ? Math.sin(v.phase || 0) : Math.sin((v.phase || 0) * 0.35) * 0.28;
-    const bob = Math.abs(step) * (walking ? 1.1 : 0.25);
-    let armA = Math.round(step * 1.8);
-    let armB = Math.round(-step * 1.8);
-    const legA = Math.round(step * 1.5);
-    const legB = Math.round(-step * 1.5);
-
-    ctx.save();
-    ctx.translate(Math.round(v.x), Math.round(v.y));
-
-    ctx.fillStyle = 'rgba(0,0,0,0.20)';
-    ctx.beginPath(); ctx.ellipse(0, 8, 7, 2.2, 0, 0, Math.PI * 2); ctx.fill();
-    ctx.scale(dir, 1);
-
-    const px = (rx, ry, rw, rh, col) => {
-      ctx.fillStyle = col;
-      ctx.fillRect(Math.round(rx), Math.round(ry + bob), Math.round(rw), Math.round(rh));
-    };
-
-    // Piernas y zapatos
-    px(-4, 3 + legA * 0.35, 3, 5, pal.pants);
-    px(1, 3 + legB * 0.35, 3, 5, pal.pants);
-    px(-5, 7 + legA * 0.35, 4, 2, pal.shoes);
-    px(1, 7 + legB * 0.35, 4, 2, pal.shoes);
-
-    // Brazos animados y uniforme
-    px(-7, -4 + armA * 0.35, 2, 6, pal.skin);
-    px(5, -4 + armB * 0.35, 2, 6, pal.skin);
-    px(-6, -5 + armA * 0.25, 3, 6, pal.clothes);
-    px(4, -5 + armB * 0.25, 3, 6, pal.clothes);
-    px(-5, -7, 10, 10, pal.clothes);
-    px(-3, -6, 6, 8, pal.accent);
-
-    // Cabeza y rostro
-    px(-5, -15, 10, 9, pal.skin);
-
-    if (style === 0) {
-      px(-5, -17, 10, 4, pal.hair); px(-6, -15, 2, 7, pal.hair); px(4, -15, 2, 7, pal.hair);
-      px(-4, -12, 1, 1, '#60bd83'); px(2, -12, 1, 1, '#60bd83'); px(-1, -9, 3, 1, '#bf6b77');
-    } else if (style === 1) {
-      px(-5, -17, 10, 4, pal.hair); px(-5, -15, 2, 5, pal.hair); px(-3, -14, 2, 2, '#ebf6f7');
-      px(-4, -12, 1, 1, '#6b5d52'); px(2, -12, 1, 1, '#6b5d52');
-    } else if (style === 2) {
-      px(-6, -17, 12, 3, pal.hair); px(-5, -16, 2, 5, pal.hair); px(3, -16, 2, 5, pal.hair);
-      px(-4, -12, 1, 1, '#58c7ef'); px(2, -12, 1, 1, '#58c7ef'); px(-6, -16, 12, 2, '#ecdfb2');
-    } else if (style === 3) {
-      px(-5, -17, 10, 3, pal.hair); px(-5, -16, 2, 5, pal.hair); px(3, -16, 2, 5, pal.hair);
-      px(-4, -12, 1, 1, '#4c3028'); px(2, -12, 1, 1, '#4c3028'); px(-2, -9, 4, 1, '#653d31');
-    } else if (style === 4) {
-      px(-6, -17, 12, 4, pal.hair); px(-6, -16, 3, 3, pal.hair); px(3, -16, 3, 3, pal.hair);
-      px(-4, -12, 1, 1, '#66c35f'); px(2, -12, 1, 1, '#66c35f'); px(-1, -9, 3, 1, '#b85e72');
-    } else if (style === 5) {
-      px(-5, -17, 10, 4, pal.hair); px(-6, -14, 2, 5, pal.hair); px(4, -14, 2, 5, pal.hair);
-      px(-4, -12, 1, 1, '#68b9dd'); px(2, -12, 1, 1, '#68b9dd'); px(-1, -9, 3, 1, '#b86c70');
-    } else if (style === 6) {
-      px(-5, -18, 10, 5, pal.hair); px(-6, -16, 2, 8, pal.hair); px(4, -16, 2, 8, pal.hair);
-      px(-4, -12, 1, 1, '#49bde5'); px(2, -12, 1, 1, '#49bde5'); px(-1, -9, 3, 1, '#b45a82');
-    } else if (style === 8) {
-      // Niño de cabello castaño oscuro, chaqueta celeste y pantalón azul
-      px(-5, -18, 10, 4, pal.hair);
-      px(-6, -16, 2, 5, pal.hair);
-      px(4, -16, 2, 5, pal.hair);
-      px(-4, -17, 3, 2, '#2f1e18');
-      px(-1, -18, 4, 2, '#332119');
-      px(-4, -12, 1, 1, '#302720'); px(2, -12, 1, 1, '#302720');
-      px(-1, -9, 3, 1, '#c98978');
-      px(-3, -6, 6, 2, pal.accent);
-      px(-2, -5, 4, 6, pal.accent);
-    } else if (style === 9) {
-      // Niña pelirroja, sudadera roja y pantalón azul oscuro
-      px(-5, -18, 11, 4, pal.hair);
-      px(-6, -16, 3, 7, pal.hair);
-      px(4, -16, 3, 7, pal.hair);
-      px(-5, -18, 4, 2, '#8d3e32');
-      px(1, -18, 4, 2, '#d97a55');
-      px(-4, -12, 1, 1, '#6b5847'); px(3, -12, 1, 1, '#6b5847');
-      px(-1, -9, 3, 1, '#c97b74');
-      px(-3, -6, 6, 2, pal.accent);
-      px(-1, -6, 2, 7, '#e9d5c4');
-      px(-5, -5, 2, 3, pal.accent); px(3, -5, 2, 3, pal.accent);
-    } else {
-      px(-5, -17, 10, 4, pal.hair); px(-6, -15, 2, 6, pal.hair); px(4, -15, 2, 6, pal.hair);
-      px(-4, -12, 1, 1, '#58b765'); px(2, -12, 1, 1, '#58b765'); px(-1, -9, 3, 1, '#b87c67');
-    }
-
-    ctx.restore();
-    ctx.font = '8px sans-serif'; ctx.textAlign = 'center';
-    ctx.fillText(v.icon || '🧒', v.x, v.y - 23 - bob);
-  }
-
-  const CLEANER_PALETTES = [
-    { uniform:'#42b9a8', uniformDark:'#247f76', pants:'#5ec4bd', pantsDark:'#3aa79f', hair:'#4bbfd1', hairDark:'#2f91a7', skin:'#f8b7a0', accent:'#eaf4ef', shoes:'#f0f1ea' },
-    { uniform:'#c25fc0', uniformDark:'#9d419f', pants:'#a62f65', pantsDark:'#7b244e', hair:'#312d38', hairDark:'#1d1b22', skin:'#f3c1ad', accent:'#e5edf2', shoes:'#f2efea' },
-    { uniform:'#5d88c7', uniformDark:'#3f659e', pants:'#72a1cf', pantsDark:'#4c7ca8', hair:'#9a6a48', hairDark:'#70482f', skin:'#dba37f', accent:'#edf1f5', shoes:'#e8ebe5' },
-    { uniform:'#df8f6b', uniformDark:'#b86d50', pants:'#b7a4cf', pantsDark:'#927dad', hair:'#1f2435', hairDark:'#111522', skin:'#f2b997', accent:'#f7eee7', shoes:'#f1eee7' },
-    { uniform:'#7ba85c', uniformDark:'#587f40', pants:'#718db4', pantsDark:'#52698f', hair:'#d5b48a', hairDark:'#a58a67', skin:'#bd8067', accent:'#edf4e8', shoes:'#eceee7' },
-    { uniform:'#a979b7', uniformDark:'#80558f', pants:'#cb8d88', pantsDark:'#9e6866', hair:'#6f4a38', hairDark:'#493025', skin:'#ecc0a5', accent:'#f4edf6', shoes:'#edeae5' }
-  ];
-
-  function drawCleanerVisitor(v) {
-    const baseStyle = ((typeof v.variant === 'number' ? v.variant : 0) % 2 + 2) % 2;
-    const paletteSeed = typeof v.paletteIdx === 'number' ? v.paletteIdx : 0;
-    const style = ((baseStyle + paletteSeed) % CLEANER_PALETTES.length);
-    const pal = CLEANER_PALETTES[style];
-    const dir = (v.facing || 1) >= 0 ? 1 : -1;
-    const walking = Math.hypot((v.tx || v.x) - v.x, (v.ty || v.y) - v.y) > 5;
-    const phase = v.phase || 0;
-    const gait = walking ? Math.sin(phase) : Math.sin(phase * 0.28) * 0.18;
-    const oppositeGait = Math.sin(phase + Math.PI);
-    const bob = walking ? (0.55 + Math.abs(Math.cos(phase)) * 0.65) : Math.abs(gait) * 0.22;
-    const bodyLean = walking ? Math.round(Math.sin(phase + 0.8) * 0.45) : 0;
-    const armA = Math.round(gait * 2.8);
-    const armB = Math.round(oppositeGait * 2.8);
-    const legA = Math.round(gait * 1.45);
-    const legB = Math.round(oppositeGait * 1.45);
-    const heelA = walking && gait > 0.15 ? 1 : 0;
-    const heelB = walking && oppositeGait > 0.15 ? 1 : 0;
-
-    ctx.save();
-    ctx.translate(Math.round(v.x), Math.round(v.y));
-    ctx.fillStyle = 'rgba(0,0,0,0.20)';
-    ctx.beginPath(); ctx.ellipse(0, 9, 7.5, 2.4, 0, 0, Math.PI * 2); ctx.fill();
-    ctx.scale(dir, 1);
-    ctx.rotate(walking ? Math.sin(phase * 0.5) * 0.012 : 0);
-
-    const px = (rx, ry, rw, rh, col) => {
-      ctx.fillStyle = col;
-      ctx.fillRect(Math.round(rx), Math.round(ry + bob), Math.round(rw), Math.round(rh));
-    };
-
-    if (style === 0) {
-      // Modelo de uniforme sanitario celeste con gorro y cabello oscuro
-      px(-4, 2 + legA * 0.38, 3, 7, pal.pants);
-      px(1, 2 + legB * 0.38, 3, 7, pal.pants);
-      px(-5, 8 + legA * 0.38, 4, 2, pal.shoes);
-      px(1, 8 + legB * 0.38, 4, 2, pal.shoes);
-
-      px(-7, -5 + armA * 0.32, 2, 7, pal.skin);
-      px(5, -5 + armB * 0.32, 2, 7, pal.skin);
-      px(-6, -6 + armA * 0.24, 3, 7, pal.uniform);
-      px(4, -6 + armB * 0.24, 3, 7, pal.uniform);
-
-      px(-5, -7, 11, 10, pal.uniform);
-      px(-4, -6, 9, 2, pal.accent);
-      px(-3, -4, 5, 5, pal.accent);
-      px(-5, -16, 10, 8, pal.skin);
-      px(-5, -17, 10, 3, pal.hair);
-      px(-6, -15, 2, 4, pal.hairDark);
-      px(4, -16, 2, 3, pal.hair);
-      px(-5, -20, 10, 4, pal.hair);
-      px(-7, -18, 3, 3, pal.hairDark);
-      px(-6, -20, 11, 2, pal.hair);
-      px(-4, -12, 1, 1, '#292328'); px(2, -12, 1, 1, '#292328');
-      px(0, -9, 2, 1, '#ce4a52');
-    } else {
-      // Modelo morado/violeta con corte bob recto
-      px(-4, 3 + legA * 0.38, 3, 6, pal.pants);
-      px(1, 3 + legB * 0.38, 3, 6, pal.pants);
-      px(-5, 8 + legA * 0.38, 4, 2, pal.shoes);
-      px(1, 8 + legB * 0.38, 4, 2, pal.shoes);
-
-      px(-7, -5 + armA * 0.32, 2, 7, pal.skin);
-      px(5, -5 + armB * 0.32, 2, 7, pal.skin);
-      px(-6, -6 + armA * 0.24, 3, 7, pal.uniform);
-      px(4, -6 + armB * 0.24, 3, 7, pal.uniform);
-
-      px(-5, -7, 11, 10, pal.uniform);
-      px(-4, -6, 9, 2, pal.accent);
-      px(-3, -5, 5, 2, pal.uniformDark);
-      px(-5, -16, 10, 8, pal.skin);
-      px(-6, -18, 12, 4, pal.hair);
-      px(-6, -16, 2, 7, pal.hair);
-      px(4, -16, 2, 7, pal.hair);
-      px(-5, -19, 10, 3, pal.hairDark);
-      px(-4, -12, 1, 1, '#292328'); px(3, -12, 1, 1, '#292328');
-      px(0, -9, 2, 1, '#bf4e61');
-    }
-
-    ctx.restore();
-    ctx.font = '8px sans-serif'; ctx.textAlign = 'center';
-    ctx.fillText(v.icon || '🧹', v.x, v.y - 22 - bob);
-  }
-
   function drawVisitors() {
     visitors.filter(v => v.room === state.room).forEach((v, idx) => {
       if (v.role === 'senior') {
@@ -3506,14 +3139,6 @@
           elderStyle: v.elderStyle ?? v.variant ?? v.seniorStyle ?? (idx % 3)
         });
         drawSeniorVisitor(visitorWithStyle);
-        return;
-      }
-      if (v.role === 'school') {
-        drawSchoolStudent(v);
-        return;
-      }
-      if (v.role === 'helper') {
-        drawCleanerVisitor(v);
         return;
       }
       const bob = Math.sin(v.phase) * 1.2;
@@ -3834,17 +3459,11 @@
   /* =========================================================
      8. SIMULACIÓN AUTÓNOMA: RELOJ, GATOS, REPRODUCCIÓN, VISITANTES
      ========================================================= */
-  function getAllActiveCats() {
+  function getActiveCatsInRoom() {
+    if (state.room === 'alley') return state.alleyCats;
+    if (state.room === 'cemetery') return state.cemeteryCats;
     const day = getGameDay();
-    const shelter = (state.cats || []).filter(c => !c.atVetUntilDay || day >= c.atVetUntilDay);
-    return shelter.concat(state.alleyCats || [], state.cemeteryCats || []);
-  }
-
-  function getActiveCatsInRoom(roomId = state.room) {
-    if (roomId === 'alley') return (state.alleyCats || []).slice();
-    if (roomId === 'cemetery') return (state.cemeteryCats || []).slice();
-    const day = getGameDay();
-    return (state.cats || []).filter(c => c.room === roomId && (!c.atVetUntilDay || day >= c.atVetUntilDay));
+    return state.cats.filter(c => c.room === state.room && (!c.atVetUntilDay || day >= c.atVetUntilDay));
   }
 
   function updateSimulation(dtReal) {
@@ -3857,11 +3476,11 @@
     // Cambio de día: entregas, veterinario, renovación de callejón/cementerio
     if (nowDay > prevDay) onNewDay(nowDay);
 
-    // Solicitudes autónomas según las categorías habilitadas; la agenda usa el reloj del juego.
-    processScheduledVisitEvents();
-    if (state.started && state.gameSeconds >= state.nextVisitRequestAt) {
+    // Solicitudes de visitas aleatorias
+    state.visitCooldown -= dtReal * state.speed;
+    if (state.visitCooldown <= 0 && state.started) {
+      state.visitCooldown = rand(38, 65);
       generateVisitRequest();
-      state.nextVisitRequestAt = state.gameSeconds + rand(0.65, 1.35) * 86400;
     }
 
     // Actualizar gatos del refugio
@@ -3987,7 +3606,7 @@
         }
       }
       if (Math.hypot(v.tx - v.x, v.ty - v.y) < 6) {
-        const spot = findVisitorSpot(v.room);
+        const spot = findFreeFloorSpot(v.room, 44, W - 44, 48, H - 34);
         v.tx = spot.x; v.ty = spot.y;
         if (v.role === 'helper' && state.poops.length > 0 && state.trashCount < 20) {
           const pIdx = state.poops.findIndex(p => p.room === v.room);
@@ -4001,14 +3620,12 @@
         v.y += Math.sin(ang) * v.speed * dtReal;
         resolveGroundCollisions(v, v.room);
         if (Math.hypot(v.x - prevX, v.y - prevY) < v.speed * dtReal * 0.2) {
-          const spot = findVisitorSpot(v.room);
+          const spot = findFreeFloorSpot(v.room, 44, W - 44, 48, H - 34);
           v.tx = spot.x; v.ty = spot.y;
         }
       }
       return true;
     });
-
-    updateSchoolBus(dtReal, nowDay, state.gameSeconds);
 
     // Actualizar partículas
     particles = particles.filter(pt => {
@@ -4032,33 +3649,6 @@
     if ((c.landFlex || 0) > 0) c.landFlex = Math.max(0, c.landFlex - dt);
 
     if (isNewborn) { c.action = 'sleep'; c.speedCur = 0; return; }
-
-    c.initiationCooldown = Math.max(0, (c.initiationCooldown || 0) - dt);
-    if (c.initiatedAction === 'approach' && c.targetStudentId) {
-      c.actionTimer = Math.max(0, (c.actionTimer || 0) - dt);
-      const student = schoolBus && schoolBus.students.find(s => s.id === c.targetStudentId && s.room === roomId);
-      if (!student || c.actionTimer <= 0) {
-        c.initiatedAction = null; c.targetStudentId = null; c.initiationGoal = null;
-        c.action = 'idle'; c.actionTimer = rand(1.5, 3); c.speedCur = 0;
-      } else {
-        const goal = c.initiationGoal || { x: student.x, y: student.y };
-        const dx = goal.x - c.x, dy = goal.y - c.y, d = Math.hypot(dx, dy);
-        if (d > 3) {
-          c.action = 'walk'; c.speedCur = Math.min(19, d * 0.8);
-          c.x += dx / d * c.speedCur * dt; c.y += dy / d * c.speedCur * dt;
-          c.facing = dx >= 0 ? 1 : -1; c.facingSmooth = c.facing;
-          c.animPhase = (c.animPhase || 0) + dt * 8;
-          resolveGroundCollisions(c, roomId);
-        } else {
-          c.action = 'sit'; c.speedCur = 0; c.animPhase = (c.animPhase || 0) + dt * 2;
-          c.facing = student.x >= c.x ? 1 : -1;
-          c.initiatedAction = null; c.initiationGoal = null;
-          c.emotion = '♡'; c.emotionTimer = 1.8;
-          c.petAnimTimer = 0.8;
-        }
-      }
-      return;
-    }
 
     const cols = getRoomColliders(roomId);
 
@@ -4384,12 +3974,6 @@
     mother.pregnant = false;
     mother.pregStartDay = null;
     mother.nestTarget = null;
-    mother.targetDoorIdx = null;
-    mother.targetFurnId = null;
-    mother.tx = null; mother.ty = null;
-    mother.action = 'sleep';
-    mother.actionTimer = rand(6, 12);
-    mother.speedCur = 0;
     mother.lastHeatDay = getGameDay();
     const father = state.cats.find(c => c.id === mother.pregFatherId) || mother;
     const count = randInt(1, 10);
@@ -4472,7 +4056,6 @@
     // Renovación cada 7 días de Callejón y Cementerio
     if (nowDay - state.alleyCycleDay >= 7) refreshStrayZone('alley');
     if (nowDay - state.cemeteryCycleDay >= 7) refreshStrayZone('cemetery');
-    if (state.room === 'alley' || state.room === 'cemetery') updateZonePill();
     saveGame(true);
   }
 
@@ -4484,67 +4067,24 @@
   }
 
   function generateVisitRequest() {
-    const enabled = [];
-    if (state.eventsEnabled.school) enabled.push('school');
-    if (state.eventsEnabled.elderly) enabled.push('senior');
-    const pending = state.messages.filter(m => m.type === 'visit' && m.status === 'pendiente');
-    if (!enabled.length || pending.length >= 3) return false;
-    const visitType = pick(enabled);
-    if (pending.some(m => m.visitType === visitType)) return false;
-
-    const isSchool = visitType === 'school';
-    const count = isSchool ? randInt(13, 20) : randInt(3, 8);
-    const from = isSchool
-      ? pick(['Escuela Arcoíris','Primaria Los Girasoles','Colegio Pequeños Exploradores','Escuela del Bosque'])
-      : pick(['Club de Jubilados La Amistad','Centro de Día Los Tilos','Grupo Abuelos Viajeros','Residencia Buen Descanso']);
-    const visitDay = getGameDay() + randInt(1, 4);
-    const hour = randInt(9, 16), minute = pick([0, 15, 30, 45]);
-    const scheduledAt = (visitDay - 1) * 86400 + hour * 3600 + minute * 60;
-    const durationHours = randInt(2, 4);
-    const icon = isSchool ? '🏫' : '👵🏻';
-    const kind = isSchool ? 'estudiantes' : 'visitantes';
-    const id = `visit_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 10)}`;
-    const when = `Día ${visitDay}, ${String(hour).padStart(2,'0')}:${String(minute).padStart(2,'0')}`;
-    addPhoneMsg(from, icon, 'visit', `Solicitud para ${when} · ${count} ${kind} · ${durationHours} h.`, {
-      id, visitType, count, requestedAt:scheduledAt, durationHours, requestName:from
-    });
-    saveGame(true);
-    return true;
+    const r = Math.random();
+    if (r < 0.34) {
+      const n = randInt(13, 20);
+      addPhoneMsg('Escuela Primaria', '🏫', 'visit', `¡Hola! Somos una maestra y ${n} alumnos. ¿Podemos visitar el refugio?`, { visitType:'school', count:n });
+    } else if (r < 0.67) {
+      const n = randInt(2, 10);
+      addPhoneMsg('Equipo de Limpieza', '🧹', 'visit', `Somos ${n} ayudantes voluntarios para limpiar y cuidar a los gatitos. ¿Pasamos?`, { visitType:'helper', count:n });
+    } else {
+      const n = randInt(2, 8);
+      addPhoneMsg('Club de Jubilados', '👵🏻', 'visit', `Somos un grupo de ${n} adultos mayores. ¿Podemos pasar un rato con los gatos?`, { visitType:'senior', count:n });
+    }
   }
 
-  function processScheduledVisitEvents() {
-    state.eventSchedule.forEach(event => {
-      if (event.status === 'Confirmed' && state.gameSeconds >= event.scheduledAt) {
-        event.status = 'In Progress';
-        event.startedAt = state.gameSeconds;
-        if (event.visitType === 'school') startSchoolBus(event.count, event.id, event.durationHours);
-        else spawnVisitors('senior', event.count, event);
-        addPhoneMsg(event.name, event.visitType === 'school' ? '🏫' : '👵🏻', 'info', `La visita aceptada ha comenzado (${event.count} visitantes).`);
-        saveGame(true);
-      }
-      if (event.visitType !== 'school' && event.status === 'In Progress' && state.gameSeconds >= event.endsAt) {
-        event.status = 'Completed';
-        saveGame(true);
-      }
-    });
-    updatePhoneBadge();
-  }
-
-  function spawnVisitors(type, count, event = null) {
+  function spawnVisitors(type, count) {
     const shown = Math.min(count, 8);
-    const vRoom = (state.room === 'alley' || state.room === 'cemetery') ? 'living' : state.room;
-    const rb = getRoomInnerBounds(vRoom);
-    const usable = Math.max(80, (rb.right - rb.left) - 36);
-    // Las visitas escolares solo se materializan en la llegada del autobús.
-    if (type !== 'school') for (let i = 0; i < shown; i++) {
-      const variant = type === 'senior'
-        ? (i % 3)
-        : (type === 'school' ? (i % STUDENT_PALETTES.length) : (type === 'helper' ? (i % 2) : null));
-      const paletteCount = type === 'senior' ? SENIOR_PALETTES[variant].length : (type === 'helper' ? CLEANER_PALETTES.length : 1);
-      const paletteIdx = type === 'senior' || type === 'helper' ? randInt(0, paletteCount - 1) : 0;
-      const spawnX = clamp(Math.round(rb.left + 18 + ((i + 0.5) / shown) * usable + rand(-7, 7)), rb.left + 14, rb.right - 14);
-      const spawnY = clamp(Math.round(rb.bottom - 16 + rand(-3, 3)), rb.top + 20, rb.bottom - 8);
-      const vTarget = findVisitorSpot(vRoom);
+    for (let i = 0; i < shown; i++) {
+      const variant = type === 'senior' ? (i % 3) : null;
+      const paletteIdx = type === 'senior' ? (i < 3 ? 0 : randInt(0, 3)) : 0;
       visitors.push({
         role: type,
         variant,
@@ -4554,631 +4094,20 @@
         facing: 1,
         petTimer: 0,
         heartCooldown: 0,
-        room: vRoom,
-        x: spawnX, y: spawnY,
-        tx: vTarget.x, ty: vTarget.y,
+        room: state.room === 'alley' || state.room === 'cemetery' ? 'living' : state.room,
+        x: randInt(160, 224), y: 205,
+        tx: randInt(50, 330), ty: randInt(60, 180),
         speed: type === 'senior' ? 14 : (type === 'school' ? 28 : 24),
         shirt: type === 'school' ? '#4da6ff' : (type === 'helper' ? '#6bd18a' : '#c99ef5'),
         hair: type === 'senior' ? '#e6e6e6' : '#3a2b22',
         icon: type === 'school' ? '🧒' : (type === 'helper' ? '🧹' : '💘'),
-        life: event ? Math.max(2, (event.endsAt - state.gameSeconds) / (1440 * Math.max(1, state.speed))) : 35,
-        eventId: event ? event.id : null, phase: rand(0, 6)
+        life: 35, phase: rand(0, 6)
       });
     }
     state.stats.visitsAccepted++;
     state.coins += 35;
     showToast(`🎉 ¡Llegaron los visitantes! (+35 monedas de donación)`);
     checkAchievements();
-  }
-
-  function createSchoolStudent(index) {
-    return {
-      id: `school-${Date.now()}-${index}-${Math.random().toString(36).slice(2, 7)}`,
-      variant: index % STUDENT_PALETTES.length,
-      room: 'front_garden', x: 0, y: 0, tx: 0, ty: 0,
-      active: false, phase: rand(0, 6), facing: 1,
-      mode: 'bus', targetRoom: null, routeRooms: [], routeIndex: 0,
-      path: [], pathIndex: 0, target: null, wait: 0, groupSlot: index,
-      // Arrival AI telemetry.  No student is allowed to remain at the door or bus.
-      stuckTime: 0, lastX: 0, lastY: 0, exploreChoice: 0
-    };
-  }
-
-  function studentRoomRoute(from, to) {
-    const queue = [[from]], seen = new Set([from]);
-    while (queue.length) {
-      const route = queue.shift(), room = route[route.length - 1];
-      if (room === to) return route;
-      ((ROOMS[room] && ROOMS[room].doors) || []).forEach(door => {
-        if (!seen.has(door.to)) { seen.add(door.to); queue.push(route.concat(door.to)); }
-      });
-    }
-    return [from];
-  }
-
-  function studentSafePoint(room, x, y) {
-    const b = getRoomInnerBounds(room);
-    x = clamp(x, b.left + 8, b.right - 8); y = clamp(y, b.top + 8, b.bottom - 8);
-    const cols = getRoomColliders(room);
-    if (!cols.some(c => isPointInCollider(x, y, c, 8))) return { x, y };
-    return findFreeFloorSpot(room, b.left + 8, b.right - 8, b.top + 8, b.bottom - 8);
-  }
-
-  function buildStudentPath(room, from, to) {
-    const cell = 12, b = getRoomInnerBounds(room);
-    const cols = getRoomColliders(room);
-    const safeGoal = studentSafePoint(room, to.x, to.y);
-    const gx = Math.round((safeGoal.x - b.left) / cell), gy = Math.round((safeGoal.y - b.top) / cell);
-    const sx = Math.round((from.x - b.left) / cell), sy = Math.round((from.y - b.top) / cell);
-    const maxX = Math.floor((b.right - b.left) / cell), maxY = Math.floor((b.bottom - b.top) / cell);
-    const key = (x, y) => `${x},${y}`;
-    const point = (x, y) => ({ x: clamp(b.left + x * cell, b.left + 6, b.right - 6), y: clamp(b.top + y * cell, b.top + 6, b.bottom - 6) });
-    const walkable = (x, y) => {
-      if (x < 0 || y < 0 || x > maxX || y > maxY) return false;
-      const p = point(x, y);
-      return !cols.some(c => isPointInCollider(p.x, p.y, c, 7));
-    };
-    const start = walkable(sx, sy) ? { x:sx, y:sy } : (() => {
-      for (let r=1;r<5;r++) for(let dy=-r;dy<=r;dy++) for(let dx=-r;dx<=r;dx++) if(Math.abs(dx)+Math.abs(dy)===r && walkable(sx+dx,sy+dy)) return {x:sx+dx,y:sy+dy};
-      return {x:sx,y:sy};
-    })();
-    const q = [start], came = new Map([[key(start.x,start.y), null]]), dirs = [[1,0],[-1,0],[0,1],[0,-1]];
-    let found = null;
-    for (let head=0; head<q.length && head<1600; head++) {
-      const p = q[head];
-      if (Math.abs(p.x-gx)+Math.abs(p.y-gy) <= 1) { found = p; break; }
-      dirs.forEach(([dx,dy]) => { const nx=p.x+dx, ny=p.y+dy, k=key(nx,ny); if(walkable(nx,ny)&&!came.has(k)){came.set(k,key(p.x,p.y));q.push({x:nx,y:ny});} });
-    }
-    if (!found) return [];
-    const reversed = [];
-    let at = key(found.x, found.y);
-    while (at) { const [x,y] = at.split(',').map(Number); reversed.push(point(x,y)); at = came.get(at); }
-    return reversed.reverse().slice(1);
-  }
-
-  function schoolBusQueueSlot(student, bus = schoolBus, boardingIndex = 0) {
-    // The existing paved strip runs parallel to the parked bus. Queue from its
-    // entrance end toward the left, keeping every student inside the sidewalk.
-    const entranceEndX = bus ? bus.x + 102 : 174;
-    return { x: entranceEndX - (student.groupSlot - boardingIndex) * 16, y: 174 };
-  }
-
-  function setStudentTarget(student, target) {
-    student.target = studentSafePoint(student.room, target.x, target.y);
-    student.path = buildStudentPath(student.room, student, student.target);
-    student.pathIndex = 0;
-    student.tx = student.target.x; student.ty = student.target.y;
-  }
-
-  function schoolBusTeacherQueueSlot(bus = schoolBus) {
-    return { x: bus.x + 112, y: 158 };
-  }
-
-  function chooseIndependentStudentDestination(student) {
-    // Each child follows a personal rotation through the house. The first stop
-    // differs for every seat in the group; later stops keep that individual
-    // pattern while avoiding alley/cemetery and the bus garden.
-    const destinations = Object.keys(ROOMS).filter(r => r !== 'alley' && r !== 'cemetery' && r !== 'front_garden');
-    if (!destinations.length) return;
-    const stride = [1, 3, 5, 7][student.groupSlot % 4];
-    const roomIndex = (student.groupSlot + (student.exploreChoice || 0) * stride) % destinations.length;
-    const room = destinations[roomIndex];
-    student.exploreChoice = (student.exploreChoice || 0) + 1;
-    student.targetRoom = room;
-    student.routeRooms = studentRoomRoute(student.room, room);
-    student.routeIndex = 0;
-    student._doorTarget = null;
-    student.path = [];
-    student.pathIndex = 0;
-    student.target = null;
-    student.wait = 0;
-    student.stuckTime = 0;
-    student.lastX = student.x;
-    student.lastY = student.y;
-  }
-
-  function recalibrateStudent(student) {
-    if (student.mode !== 'explore' && student.mode !== 'gather') return;
-    student.path = [];
-    student.pathIndex = 0;
-    student._doorTarget = null;
-    student.stuckTime = 0;
-
-    if (student.room === 'front_garden') {
-      // Recover from the disembark line directly into the house.  Do not send
-      // the student to another garden spot or leave the route at an unknown
-      // destination.
-      const door = (ROOMS.front_garden.doors || []).find(d => d.to === 'living') || (ROOMS.front_garden.doors || [])[0];
-      if (door) {
-        const destinations = Object.keys(ROOMS).filter(r => r !== 'alley' && r !== 'cemetery' && r !== 'front_garden');
-        const room = destinations.length ? destinations[(student.groupSlot + (student.exploreChoice || 0)) % destinations.length] : door.to;
-        student.targetRoom = room;
-        student.routeRooms = studentRoomRoute('front_garden', room);
-        student.routeIndex = 0;
-        student.exploreChoice = (student.exploreChoice || 0) + 1;
-        student._doorTarget = null;
-        student.wait = 0;
-        return;
-      }
-    }
-
-    chooseIndependentStudentDestination(student);
-  }
-
-  function startSchoolBus(count, eventId = null, durationHours = null) {
-    const groupSize = Math.max(8, Math.min(Math.floor(Number(count) || 8), 20));
-    if (schoolBus) { schoolBusQueue.push(groupSize); return; }
-    schoolBus = {
-      x: W + 112, y: 192, phase: 'arriving', doorOpen: false,
-      wheelPhase: 0, suspension: 0, clock: 0, activeIndex: 0, stepWait: 0,
-      dueDay: null, smokeTimer: 0, smoke: [], departureDay: null,
-      eventId: eventId, durationHours: durationHours,
-      students: Array.from({ length: groupSize }, (_, i) => createSchoolStudent(i)),
-      teacher: {
-        id: `teacher-${Date.now()}`,
-        variant: 3,
-        room: 'front_garden', x: 0, y: 0, tx: 0, ty: 0,
-        active: false, phase: rand(0, 6), facing: 1,
-        mode: 'bus', targetRoom: null, routeRooms: [], routeIndex: 0,
-        path: [], pathIndex: 0, target: null, wait: 0,
-        teacher: true, isTeacher: true
-      }
-    };
-  }
-
-  function updateSchoolBus(dt, nowDay, gameSeconds = null) {
-    const bus = schoolBus;
-    if (!bus) return;
-    bus.wheelPhase += dt * (bus.phase === 'arriving' || bus.phase === 'departing' ? 13 : 0.8);
-    bus.suspension = Math.sin(bus.wheelPhase * 0.45) * (bus.phase === 'arriving' || bus.phase === 'departing' ? 1.2 : 0.35);
-    bus.smoke = bus.smoke.filter(p => { p.x += p.vx * dt; p.y += p.vy * dt; p.life -= dt; return p.life > 0; });
-    if (bus.phase === 'arriving' || bus.phase === 'departing') {
-      bus.smokeTimer -= dt;
-      if (bus.smokeTimer <= 0) { bus.smokeTimer = 0.16; bus.smoke.push({ x:bus.x+105,y:bus.y+17,vx:rand(8,18),vy:rand(-9,-3),life:rand(0.35,0.65),size:randInt(2,4) }); }
-    }
-    if (bus.phase === 'arriving') {
-      bus.x = Math.max(72, bus.x - 104 * dt);
-      if (bus.x <= 72) { bus.x=72; bus.phase='unloading'; bus.doorOpen=true; bus.activeIndex=0; bus.stepWait=0.25; }
-      return;
-    }
-    if (bus.phase === 'unloading') {
-      bus.stepWait = Math.max(0, bus.stepWait - dt);
-
-      const next = bus.students.find(s => !s.active);
-      if (next && bus.stepWait <= 0) {
-        next.active=true;
-        next.mode='explore';
-        next.room='front_garden';
-        next.x=bus.x+82;
-        next.y=bus.y+25;
-        next.tx=next.x;
-        next.ty=next.y;
-        next.wait=0;
-        next.stuckTime=0;
-        next.lastX=next.x;
-        next.lastY=next.y;
-
-        chooseIndependentStudentDestination(next);
-        const door=(ROOMS.front_garden.doors||[]).find(d=>d.to==='living') || (ROOMS.front_garden.doors||[])[0];
-        if (door) {
-          next.routeRooms=studentRoomRoute('front_garden',next.targetRoom);
-          next.routeIndex=0;
-          next._doorTarget=studentSafePoint('front_garden',door.x,door.y);
-          next.path=buildStudentPath('front_garden',next,next._doorTarget);
-          next.pathIndex=0;
-        }
-        bus.stepWait=0.28;
-      }
-
-      // The first child starts exploring immediately.  Keep unloading in
-      // parallel in the common exploration branch, until every child is out.
-      if (bus.students.some(s => s.active)) {
-        bus.phase='exploring'; bus.doorOpen=false;
-        bus.dueGameSeconds = (gameSeconds ?? (state.gameSeconds || 0)) + 86400;
-        bus.dueDay = Math.floor(bus.dueGameSeconds / 86400) + 1;
-        if (bus.teacher && !bus.teacher.active) {
-          bus.teacher.active=true;
-          bus.teacher.mode='explore';
-          bus.teacher.room='front_garden';
-          bus.teacher.x=bus.x+94;
-          bus.teacher.y=bus.y+24;
-          bus.teacher.tx=bus.teacher.x;
-          bus.teacher.ty=bus.teacher.y;
-          bus.teacher.targetRoom='living';
-          bus.teacher.routeRooms=studentRoomRoute('front_garden','living');
-          bus.teacher.routeIndex=0;
-          bus.teacher._doorTarget=null;
-          bus.teacher.path=[];
-          bus.teacher.pathIndex=0;
-        }
-      }
-    }
-    if (bus.phase === 'exploring' || bus.phase === 'gathering' || bus.phase === 'boarding') {
-      if (bus.phase === 'exploring') {
-        bus.stepWait = Math.max(0, bus.stepWait - dt);
-        const teacher=bus.teacher;
-        if (teacher && teacher.active && teacher.mode==='explore') {
-          teacher.phase += dt*8;
-          if (!teacher.path.length && teacher.wait<=0) {
-            if (teacher.room==='front_garden') {
-              const door=(ROOMS.front_garden.doors||[]).find(d=>d.to==='living') || (ROOMS.front_garden.doors||[])[0];
-              if (door) {
-                teacher._doorTarget=teacher._doorTarget || studentSafePoint('front_garden',door.x,door.y);
-                setStudentTarget(teacher,teacher._doorTarget);
-              }
-            } else {
-              const b=getRoomInnerBounds(teacher.room);
-              setStudentTarget(teacher,{x:rand(b.left+12,b.right-12),y:rand(b.top+12,b.bottom-12)});
-              teacher.wait=rand(1.5,3.5);
-            }
-          }
-          if (teacher.wait>0) teacher.wait=Math.max(0,teacher.wait-dt);
-          const tp=teacher.path[teacher.pathIndex];
-          if (tp) {
-            const dx=tp.x-teacher.x,dy=tp.y-teacher.y,d=Math.hypot(dx,dy),step=24*dt;
-            if(d<=step+1){teacher.x=tp.x;teacher.y=tp.y;teacher.pathIndex++;}
-            else if(d>0){teacher.x+=dx/d*step;teacher.y+=dy/d*step;teacher.facing=dx<0?-1:1;}
-            if(teacher.pathIndex>=teacher.path.length){teacher.path=[];teacher.pathIndex=0;}
-          }
-          if (teacher.room==='front_garden' && teacher._doorTarget && Math.hypot(teacher.x-teacher._doorTarget.x,teacher.y-teacher._doorTarget.y)<9) {
-            const door=(ROOMS.front_garden.doors||[]).find(d=>d.to==='living') || (ROOMS.front_garden.doors||[])[0];
-            if (door) { teacher.room='living'; teacher.x=door.tx; teacher.y=door.ty; teacher._doorTarget=null; teacher.path=[]; teacher.pathIndex=0; }
-          }
-        }
-        const remaining = bus.students.find(s => !s.active);
-        if (remaining && bus.stepWait <= 0) {
-          remaining.active=true;
-          remaining.mode='explore';
-          remaining.room='front_garden';
-          remaining.x=bus.x+82;
-          remaining.y=bus.y+25;
-          remaining.tx=remaining.x;
-          remaining.ty=remaining.y;
-          remaining.wait=0;
-          remaining.stuckTime=0;
-          remaining.lastX=remaining.x;
-          remaining.lastY=remaining.y;
-
-          chooseIndependentStudentDestination(remaining);
-          const door=(ROOMS.front_garden.doors||[]).find(d=>d.to==='living') || (ROOMS.front_garden.doors||[])[0];
-          if (door) {
-            remaining.routeRooms=studentRoomRoute('front_garden',remaining.targetRoom);
-            remaining.routeIndex=0;
-            remaining._doorTarget=studentSafePoint('front_garden',door.x,door.y);
-            remaining.path=buildStudentPath('front_garden',remaining,remaining._doorTarget);
-            remaining.pathIndex=0;
-          }
-          bus.stepWait=0.28;
-        }
-      }
-      if (bus.phase === 'exploring' && bus.students.every(s => s.active) &&
-          ((bus.dueGameSeconds != null && (gameSeconds ?? state.gameSeconds) >= bus.dueGameSeconds) ||
-           (bus.dueGameSeconds == null && nowDay >= bus.dueDay))) {
-        bus.phase='gathering'; bus.doorOpen=true; bus.activeIndex=0;
-        bus.students.forEach(s => { s.mode='gather'; s.targetRoom='front_garden'; s.routeRooms=studentRoomRoute(s.room,'front_garden'); s.routeIndex=0; s.path=[]; s.pathIndex=0; });
-        if (bus.teacher) {
-          bus.teacher.mode='gather';
-          bus.teacher.targetRoom='front_garden';
-          bus.teacher.routeRooms=studentRoomRoute(bus.teacher.room,'front_garden');
-          bus.teacher.routeIndex=0;
-          bus.teacher._doorTarget=null;
-          bus.teacher.path=[];
-          bus.teacher.pathIndex=0;
-          bus.teacher.wait=0;
-          bus.teacher.active=true;
-        }
-      }
-      const teacher = bus.teacher;
-      if (teacher && teacher.active && teacher.mode==='gather') {
-        teacher.phase += dt*8;
-
-        if (teacher.room==='front_garden' && teacher.routeIndex>=teacher.routeRooms.length-1) {
-          teacher.mode='queue';
-          setStudentTarget(teacher,schoolBusTeacherQueueSlot(bus));
-        } else {
-          if (!teacher.routeRooms.length) {
-            teacher.routeRooms=studentRoomRoute(teacher.room,'front_garden');
-            teacher.routeIndex=0;
-          }
-          if (!teacher.path.length) {
-            const nextRoom=teacher.routeRooms[teacher.routeIndex+1];
-            if (nextRoom) {
-              const door=(ROOMS[teacher.room].doors||[]).find(d=>d.to===nextRoom);
-              if (door) {
-                if (!teacher._doorTarget) {
-                  teacher._doorTarget=studentSafePoint(teacher.room,door.x,door.y);
-                  setStudentTarget(teacher,teacher._doorTarget);
-                } else if (Math.hypot(teacher.x-teacher._doorTarget.x,teacher.y-teacher._doorTarget.y)<9) {
-                  teacher.room=nextRoom;
-                  teacher.x=door.tx;
-                  teacher.y=door.ty;
-                  teacher.routeIndex++;
-                  teacher._doorTarget=null;
-                  teacher.path=[];
-                  teacher.pathIndex=0;
-                }
-              } else {
-                teacher.routeIndex++;
-              }
-            } else {
-              teacher.mode='queue';
-              setStudentTarget(teacher,schoolBusTeacherQueueSlot(bus));
-            }
-          }
-
-          const pt=teacher.path[teacher.pathIndex];
-          if (pt) {
-            const dx=pt.x-teacher.x,dy=pt.y-teacher.y,d=Math.hypot(dx,dy),step=30*dt;
-            if (d<=step+1) { teacher.x=pt.x;teacher.y=pt.y;teacher.pathIndex++; }
-            else if (d>0) { teacher.x+=dx/d*step;teacher.y+=dy/d*step;teacher.facing=dx<0?-1:1; }
-            if (teacher.pathIndex>=teacher.path.length) { teacher.path=[];teacher.pathIndex=0; }
-          }
-        }
-      }
-
-      if (teacher && teacher.active && teacher.mode==='queue') {
-        teacher.phase += dt*8;
-        const slot=schoolBusTeacherQueueSlot(bus);
-        if (!teacher.target || Math.hypot(teacher.target.x-slot.x,teacher.target.y-slot.y)>2) setStudentTarget(teacher,slot);
-        const pt=teacher.path[teacher.pathIndex];
-        if (pt) {
-          const dx=pt.x-teacher.x,dy=pt.y-teacher.y,d=Math.hypot(dx,dy),step=34*dt;
-          if (d<=step+1) { teacher.x=pt.x;teacher.y=pt.y;teacher.pathIndex++; }
-          else if (d>0) { teacher.x+=dx/d*step;teacher.y+=dy/d*step;teacher.facing=dx<0?-1:1; }
-        }
-      }
-
-      const active = bus.students.filter(s=>s.active);
-      active.forEach(s => {
-        s.phase += dt*8;
-        if (bus.phase==='exploring' && s.mode==='explore') {
-          if (s.wait<=0 && !s.targetRoom) chooseIndependentStudentDestination(s);
-
-          const nearCat = state.cats.find(c => c.room === s.room && !c.initiatedAction &&
-            dist(c.x, c.y, s.x, s.y) < 28 && c.ageDays >= 2);
-          if (nearCat && (nearCat.initiationCooldown || 0) <= 0) {
-            nearCat.initiatedAction = 'approach';
-            nearCat.targetStudentId = s.id;
-            nearCat.initiationGoal = { x: s.x, y: s.y };
-            nearCat.action = 'walk';
-            nearCat.actionTimer = 3.5;
-            nearCat.initiationCooldown = rand(8, 14);
-            s.petTimer = 1.2;
-            s.heartCooldown = 1.2;
-            s.facing = nearCat.x >= s.x ? 1 : -1;
-            nearCat.happy = clamp((nearCat.happy || 50) + 2, 0, 100);
-          }
-        }
-        if (bus.phase==='gathering' && s.room==='front_garden' && s.mode==='queue') return;
-        if (s.mode==='board') {
-          const door={x:bus.x+82,y:bus.y+24};
-          const dx=door.x-s.x,dy=door.y-s.y,d=Math.hypot(dx,dy),step=38*dt;
-          if(d<=step){s.x=door.x;s.y=door.y;s.active=false;s.mode='boarded';bus.activeIndex++;bus.stepWait=0.08;}
-          else if(d>0){s.x+=dx/d*step;s.y+=dy/d*step;s.facing=dx<0?-1:1;}
-          return;
-        }
-        if (s.mode==='queue') {
-          const slot=schoolBusQueueSlot(s);
-          if(!s.target || Math.hypot(s.target.x-slot.x,s.target.y-slot.y)>2) setStudentTarget(s,slot);
-        } else if (s.mode==='gather' && !s.routeRooms.length) {
-          s.routeRooms=studentRoomRoute(s.room,'front_garden'); s.routeIndex=0;
-        }
-        if (s.mode==='gather' && s.room==='front_garden' && s.routeIndex>=s.routeRooms.length-1) {
-          s.mode='queue'; setStudentTarget(s,schoolBusQueueSlot(s));
-          return;
-        }
-        if ((s.mode==='explore' || s.mode==='gather') && s.pathIndex>=s.path.length) {
-          if(s.mode==='explore' && s.targetRoom && s.room===s.targetRoom){
-            const b=getRoomInnerBounds(s.room);
-            const spot=findVisitorSpot(s.room);
-            setStudentTarget(s,spot);
-            s.wait=0;
-            s.stuckTime=0;
-            return;
-          }
-          if(s.mode==='explore' && !s.targetRoom){
-            chooseIndependentStudentDestination(s);
-            return;
-          }
-          const nextRoom=s.routeRooms[s.routeIndex+1];
-          if(nextRoom){
-            const door=(ROOMS[s.room].doors||[]).find(d=>d.to===nextRoom);
-            if(door){
-              if(!s._doorTarget){s._doorTarget=studentSafePoint(s.room,door.x,door.y);setStudentTarget(s,s._doorTarget);return;}
-              if(Math.hypot(s.x-s._doorTarget.x,s.y-s._doorTarget.y)<9){s.room=nextRoom;s.x=door.tx;s.y=door.ty;s.routeIndex++;s._doorTarget=null;s.path=[];s.pathIndex=0;}
-            }
-          } else if(s.mode==='gather'){s.mode='queue';setStudentTarget(s,schoolBusQueueSlot(s));return;}
-          else {const b=getRoomInnerBounds(s.room);setStudentTarget(s,{x:rand(b.left+12,b.right-12),y:rand(b.top+12,b.bottom-12)});return;}
-        }
-        if(s.wait>0){s.wait=Math.max(0,s.wait-dt);return;}
-        if(!s.path.length && s.mode==='explore'){
-          if(s.targetRoom===s.room){
-            const spot=findVisitorSpot(s.room);
-            setStudentTarget(s,spot);
-          }else if(s.targetRoom){
-            // The next route segment may be to another room.  Rebuild the door
-            // route instead of waiting or clearing the destination.
-            s._doorTarget=null;
-            s.pathIndex=0;
-          }else{
-            chooseIndependentStudentDestination(s);
-          }
-        }
-        const p=s.path[s.pathIndex];
-        if(p){
-          let dx=p.x-s.x,dy=p.y-s.y,d=Math.hypot(dx,dy);
-          active.forEach(o=>{if(o===s||o.room!==s.room)return;const ox=s.x-o.x,oy=s.y-o.y,od=Math.hypot(ox,oy);if(od>0&&od<15){dx+=ox/od*(15-od)*0.9;dy+=oy/od*(15-od)*0.9;}});
-          const mag=Math.hypot(dx,dy), step=(s.mode==='queue'?34:27)*dt;
-          if(d<=step+1){
-            s.x=p.x;s.y=p.y;s.pathIndex++;
-            s.stuckTime=0;
-            if(s.pathIndex>=s.path.length){
-              s.path=[];s.pathIndex=0;
-              if(s.mode==='queue')s.mode='queue';
-              else if(s.mode==='explore'){
-                s.target=null;
-                s.targetRoom=null;
-                s.wait=rand(0.8,2.2);
-              }
-            }
-          }
-          else if(mag>0){
-            const nx=s.x+dx/mag*step,ny=s.y+dy/mag*step;
-            if(!getRoomColliders(s.room).some(c=>isPointInCollider(nx,ny,c,7))){
-              s.x=nx;s.y=ny;
-            }else{
-              s.path=[];s.pathIndex=0;s.stuckTime=(s.stuckTime||0)+dt*2;
-            }
-          }
-          if(Math.abs(dx)>0.2)s.facing=dx<0?-1:1;
-
-          // Independent stuck recovery: no student may remain beside the bus
-          // or freeze behind furniture.  Rebuild the route and choose a new
-          // destination after too little movement for too long.
-          if(s.mode==='explore'){
-            const moved=Math.hypot(s.x-(s.lastX||s.x),s.y-(s.lastY||s.y));
-            if(moved<0.22) s.stuckTime=(s.stuckTime||0)+dt;
-            else s.stuckTime=0;
-            s.lastX=s.x;s.lastY=s.y;
-            const besideBus=s.room==='front_garden' && (
-              s.x < bus.x + 150 && s.x > bus.x - 10 &&
-              s.y > bus.y - 20 && s.y < bus.y + 55
-            );
-            if(s.stuckTime>2.8 || besideBus){
-              recalibrateStudent(s);
-
-              // Regardless of the recovery reason, a student in the front garden
-              // must first walk through the real house entrance.  The route may
-              // continue to a chosen house room, but it must never stop at the
-              // bus or orbit the disembark line.
-              if(s.room==='front_garden'){
-                const door=(ROOMS.front_garden.doors||[]).find(d=>d.to==='living') || (ROOMS.front_garden.doors||[])[0];
-                if(door){
-                  if(!s.targetRoom || s.targetRoom==='front_garden') s.targetRoom='living';
-                  s.routeRooms=studentRoomRoute('front_garden',s.targetRoom);
-                  s.routeIndex=0;
-                  s._doorTarget=studentSafePoint('front_garden',door.x,door.y);
-                  s.path=buildStudentPath('front_garden',s,s._doorTarget);
-                  s.pathIndex=0;
-                  s.wait=0;
-                }
-              }
-            }
-          }
-        }
-      });
-      if (bus.phase==='gathering' && bus.students.every(s=> {
-        const slot = s.target;
-        return s.active && s.mode==='queue' && s.pathIndex>=s.path.length && slot && Math.hypot(s.x-slot.x,s.y-slot.y)<=7;
-      }) && (!teacher || !teacher.active || (teacher.mode==='queue' && teacher.pathIndex>=teacher.path.length && Math.hypot(teacher.x-schoolBusTeacherQueueSlot(bus).x,teacher.y-schoolBusTeacherQueueSlot(bus).y)<=7))) {
-        bus.phase='boarding'; bus.activeIndex=0; bus.stepWait=0.16;
-      }
-      if(bus.phase==='boarding'){
-        bus.stepWait=Math.max(0,bus.stepWait-dt);
-        const s=bus.students.find(st=>st.active && st.mode==='queue');
-        if(s && bus.stepWait<=0){s.mode='board';bus.stepWait=0.05;}
-
-        if(bus.students.every(st=>!st.active)){
-          if(teacher && teacher.active && teacher.mode!=='board'){
-            teacher.mode='board';
-          }
-          if(teacher && teacher.mode==='board'){
-            const door={x:bus.x+82,y:bus.y+24};
-            const dx=door.x-teacher.x,dy=door.y-teacher.y,d=Math.hypot(dx,dy),step=38*dt;
-            if(d<=step){teacher.x=door.x;teacher.y=door.y;teacher.active=false;teacher.mode='boarded';}
-            else if(d>0){teacher.x+=dx/d*step;teacher.y+=dy/d*step;teacher.facing=dx<0?-1:1;}
-          }
-          if(teacher && !teacher.active){
-            bus.phase='departing';bus.doorOpen=false;
-          } else if(!teacher){
-            bus.phase='departing';bus.doorOpen=false;
-          }
-        }
-      }
-      return;
-    }
-    if (bus.phase==='departing') {
-      bus.x-=116*dt;
-      if(bus.x < -120){
-        if (bus.eventId) {
-          const event = state.eventSchedule.find(e => e.id === bus.eventId);
-          if (event) { event.status='Completed'; saveGame(true); }
-        }
-        const queued=schoolBusQueue.shift();
-        schoolBus=null;
-        if(queued)startSchoolBus(queued);
-      }
-    }
-  }
-
-  function drawSchoolBus() {
-    const bus = schoolBus;
-    if (!bus) return;
-    bus.smoke.forEach(p => {
-      ctx.fillStyle = `rgba(185,190,192,${Math.max(0, p.life).toFixed(2)})`;
-      ctx.fillRect(Math.round(p.x), Math.round(p.y), p.size, p.size);
-    });
-    const x = Math.round(bus.x), y = Math.round(bus.y + bus.suspension);
-    ctx.save();
-    ctx.fillStyle = 'rgba(0,0,0,0.22)';
-    ctx.fillRect(x + 5, y + 39, 101, 4);
-    // Carrocería escolar amarilla de silueta pixelada, orientada hacia la izquierda.
-    ctx.fillStyle = '#b87518'; ctx.fillRect(x + 2, y + 10, 104, 25);
-    ctx.fillStyle = '#f2bd32'; ctx.fillRect(x + 5, y + 5, 96, 29);
-    ctx.fillStyle = '#ffd94b'; ctx.fillRect(x + 8, y + 3, 89, 5);
-    ctx.fillStyle = '#e5a923'; ctx.fillRect(x + 2, y + 29, 103, 5);
-    // Parabrisas y ventanillas.
-    ctx.fillStyle = '#303d52'; ctx.fillRect(x + 7, y + 10, 14, 12);
-    ctx.fillStyle = '#8ed0dc'; ctx.fillRect(x + 9, y + 11, 10, 8);
-    ctx.fillStyle = '#34445a'; ctx.fillRect(x + 25, y + 9, 15, 11);
-    ctx.fillRect(x + 43, y + 9, 15, 11);
-    ctx.fillRect(x + 61, y + 9, 13, 11);
-    ctx.fillStyle = '#a4dce4';
-    ctx.fillRect(x + 27, y + 11, 11, 7); ctx.fillRect(x + 45, y + 11, 11, 7); ctx.fillRect(x + 63, y + 11, 9, 7);
-    // Puerta lateral corrediza que se abre para el grupo.
-    ctx.fillStyle = bus.doorOpen ? '#293747' : '#d99d20';
-    ctx.fillRect(x + 77, y + 8, 13, 23);
-    if (bus.doorOpen) {
-      ctx.fillStyle = '#5b7a82'; ctx.fillRect(x + 79, y + 10, 9, 18);
-      ctx.fillStyle = '#b9edf0'; ctx.fillRect(x + 80, y + 11, 7, 7);
-    } else {
-      ctx.fillStyle = '#a4dce4'; ctx.fillRect(x + 79, y + 10, 9, 7);
-    }
-    // Franja roja, luces y defensa frontal.
-    ctx.fillStyle = '#c83d32'; ctx.fillRect(x + 23, y + 23, 73, 3);
-    ctx.fillStyle = '#f8f0db'; ctx.fillRect(x + 3, y + 22, 4, 4);
-    ctx.fillStyle = '#d84b35'; ctx.fillRect(x + 3, y + 28, 4, 3);
-    ctx.fillStyle = '#d5d8d8'; ctx.fillRect(x, y + 31, 8, 3);
-    ctx.fillStyle = '#252b32';
-    [24, 84].forEach(wx => {
-      ctx.beginPath(); ctx.arc(x + wx, y + 35, 8, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = '#aeb4b6'; ctx.beginPath(); ctx.arc(x + wx, y + 35, 4, 0, Math.PI * 2); ctx.fill();
-      const a = bus.wheelPhase;
-      ctx.strokeStyle = '#555c61'; ctx.lineWidth = 1;
-      ctx.beginPath(); ctx.moveTo(x + wx, y + 35); ctx.lineTo(x + wx + Math.cos(a) * 3, y + 35 + Math.sin(a) * 3); ctx.stroke();
-      ctx.fillStyle = '#252b32';
-    });
-    ctx.fillStyle = '#20252c'; ctx.font = 'bold 6px monospace'; ctx.textAlign = 'center';
-    ctx.fillText('SCHOOL', x + 49, y + 30);
-    ctx.restore();
-
-    bus.students.forEach(s => {
-      if (!s.active || s.room !== 'front_garden') return;
-      drawSchoolStudent(s);
-    });
-    if (bus.teacher && bus.teacher.active && bus.teacher.room === 'front_garden') {
-      const t=bus.teacher;
-      ctx.save();
-      ctx.translate(Math.round(t.x),Math.round(t.y));
-      ctx.fillStyle='rgba(0,0,0,0.20)'; ctx.fillRect(-6,7,12,3);
-      ctx.fillStyle='#f1c8a5'; ctx.fillRect(-4,-10,8,6);
-      ctx.fillStyle='#5b4033'; ctx.fillRect(-5,-11,10,3);
-      ctx.fillStyle='#2f7052'; ctx.fillRect(-5,-4,10,10);
-      ctx.fillStyle='#31527d'; ctx.fillRect(-4,6,3,5); ctx.fillRect(1,6,3,5);
-      ctx.fillStyle='#f2e8cf'; ctx.fillRect(4,-2,5,6);
-      ctx.fillStyle='#4a3024'; ctx.fillRect(-5,10,4,2); ctx.fillRect(1,10,4,2);
-      ctx.restore();
-    }
   }
 
   /* =========================================================
@@ -5208,7 +4137,6 @@
 
   function showToast(msg, gold = false) {
     const stack = document.getElementById('toastStack');
-    while (stack.children.length >= 5) stack.firstElementChild.remove();
     const el = document.createElement('div');
     el.className = 'toast' + (gold ? ' gold' : '');
     el.textContent = msg;
@@ -5238,8 +4166,8 @@
 
     // Modo edición: arrastrar mueble
     if (editState.active) {
-      const hit = [...state.placedItems].reverse().find(it => it.room === state.room && Math.abs(pt.x - it.x) < 20 && Math.abs(pt.y - it.y) < 20);
-      if (hit) { editState.itemId = hit.uid; editState.dragging = true; saveGame(true); }
+      const hit = state.placedItems.find(it => it.room === state.room && Math.abs(pt.x - it.x) < 18 && Math.abs(pt.y - it.y) < 18);
+      if (hit) { editState.itemId = hit.uid; editState.dragging = true; }
       return;
     }
 
@@ -5389,31 +4317,23 @@
     if (!editState.active || !editState.dragging || !editState.itemId) return;
     const pt = getCanvasPos(e);
     const it = state.placedItems.find(x => x.uid === editState.itemId);
-    if (it) { it.x = pt.x; it.y = pt.y; clampPlacedItem(it); }
+    if (it) { it.x = clamp(Math.round(pt.x), 30, W - 30); it.y = clamp(Math.round(pt.y), 40, H - 28); }
   });
   window.addEventListener('pointerup', () => { if (editState.dragging) { editState.dragging = false; saveGame(true); } });
-  window.addEventListener('pointercancel', () => { if (editState.dragging) { editState.dragging = false; saveGame(true); } });
 
   function handleBathtubClick() {
-    const day = getGameDay();
-    const isAvailable = c => c.room === 'bathroom' && (!c.atVetUntilDay || day >= c.atVetUntilDay);
-    const cat = state.cats.find(c => c.id === bathState.catId && isAvailable(c)) || state.cats.find(isAvailable);
+    const cat = state.cats.find(c => c.room === 'bathroom');
     if (!cat) { showToast('🛁 Trae o espera un gato en el Baño Moderno para bañarlo.'); return; }
     bathState.catId = cat.id;
     bathState.step = (bathState.step + 1) % 5;
-    cat.x = 286; cat.y = 58; cat.z = 0; cat.jumpZ = 0; cat.onFurnitureId = null; cat.tx = null; cat.ty = null;
-    cat.action = 'sit'; cat.speedCur = 0;
+    cat.x = 286; cat.y = 58;
     const msgs = ['🛁 Baño terminado. ¡Pelaje brillante!','1/4: Gato en la bañera','2/4: Llenando con agua tibia','3/4: Enjabonando con burbujas 🫧','4/4: Enjuagando suavemente'];
     if (bathState.step === 0) {
       cat.hygiene = 100; cat.happy = clamp(cat.happy + 15, 0, 100); cat.wetTimer = 8;
-      cat.x = 186; cat.y = 92; cat.action = 'idle'; cat.actionTimer = 2;
-      bathState.catId = null;
+      cat.x = 186; cat.y = 92;
       state.stats.baths++;
       checkAchievements();
       saveGame(true);
-    } else {
-      // Mantener al gato quieto en la bañera durante los 4 pasos del baño.
-      cat.actionTimer = 30;
     }
     showToast(msgs[bathState.step]);
     playSfx(480 + bathState.step * 60, 0.08);
@@ -5456,8 +4376,7 @@
     const breed = BREEDS.find(b => b.id === cat.breedId) || BREEDS[0];
     const reproLabel = cat.shinyId ? '✨ Infértil (Shiny)' : (cat.sterilized ? '✂️ ESTERILIZADO' : (cat.pregnant ? `🤰🏻 Embarazada (${Math.max(0, (2 - (getGameDay() - cat.pregStartDay))).toFixed(1)}d)` : (cat.inHeat ? '💕 En celo' : (cat.ageDays < 6 ? 'Gatito' : 'Fértil'))));
 
-    const safeName = escHtml(cat.name);
-    document.getElementById('sheetTitle').innerHTML = `🐱 ${safeName} ${cat.secretId ? '<span class="pill secret">🔒 SECRETO</span>' : ''} ${cat.shinyId ? '<span class="pill shiny">✨ SHINY</span>' : ''}`;
+    document.getElementById('sheetTitle').innerHTML = `🐱 ${cat.name} ${cat.secretId ? '<span class="pill secret">🔒 SECRETO</span>' : ''} ${cat.shinyId ? '<span class="pill shiny">✨ SHINY</span>' : ''}`;
 
     body.innerHTML = `
       <div class="card">
@@ -5465,7 +4384,7 @@
           <canvas id="sheetPortrait" width="52" height="44" style="background:#14111c;border-radius:10px;image-rendering:pixelated"></canvas>
           <div style="flex:1">
             <div class="row" style="margin-bottom:4px">
-              <strong id="catNameDisp">${safeName}</strong>
+              <strong id="catNameDisp">${cat.name}</strong>
               ${(!isStray && !cat.secretId) ? `<button class="btn" id="btnRenameCat">✏️ Nombre</button>` : ''}
             </div>
             <div style="color:var(--muted);font-size:11px">${breed.name} · ${cat.sex === 'H' ? '♀ Hembra' : '♂ Macho'} · ${Math.floor(cat.ageDays)}d (${getLifeStage(cat.ageDays)})</div>
@@ -5473,7 +4392,7 @@
           </div>
         </div>
         <div id="renameBox" style="display:none;margin-top:8px" class="row">
-          <input type="text" id="renameInput" value="${safeName}" maxlength="18" style="flex:1">
+          <input type="text" id="renameInput" value="${cat.name}" maxlength="18" style="flex:1">
           <button class="btn good" id="btnRenameOk">✔</button>
           <button class="btn" id="btnRenameCancel">✖</button>
         </div>
@@ -5512,17 +4431,12 @@
 
     // Eventos de ficha
     const btnRen = document.getElementById('btnRenameCat');
-    const renameInput = document.getElementById('renameInput');
-    if (btnRen) btnRen.onclick = () => {
-      document.getElementById('renameBox').style.display = 'flex';
-      renameInput.focus();
-      renameInput.select();
-    };
+    if (btnRen) btnRen.onclick = () => { document.getElementById('renameBox').style.display = 'flex'; };
     const btnRenCancel = document.getElementById('btnRenameCancel');
     if (btnRenCancel) btnRenCancel.onclick = () => { document.getElementById('renameBox').style.display = 'none'; };
     const btnRenOk = document.getElementById('btnRenameOk');
-    const applyRename = () => {
-      const val = renameInput.value.replace(/\s+/g, ' ').trim().slice(0, 18);
+    if (btnRenOk) btnRenOk.onclick = () => {
+      const val = document.getElementById('renameInput').value.trim();
       if (val) {
         cat.name = val;
         state.stats.renames++;
@@ -5531,11 +4445,6 @@
         openCatSheet(cat);
       }
     };
-    if (btnRenOk) btnRenOk.onclick = applyRename;
-    if (renameInput) renameInput.addEventListener('keydown', e => {
-      if (e.key === 'Enter') { e.preventDefault(); applyRename(); }
-      else if (e.key === 'Escape') { document.getElementById('renameBox').style.display = 'none'; }
-    });
 
     const btnSte = document.getElementById('btnSterilize');
     if (btnSte) btnSte.onclick = () => {
@@ -5564,14 +4473,6 @@
   /* =========================================================
      12. CELULAR, INVENTARIO, CONFIGURACIÓN Y ENCICLOPEDIA
      ========================================================= */
-  function syncSpeedUI() {
-    const sub = document.getElementById('speedSub');
-    const badge = document.getElementById('speedBadge');
-    sub.textContent = 'x' + state.speed;
-    badge.textContent = 'x' + state.speed;
-    badge.style.display = state.speed > 1 ? 'inline-block' : 'none';
-  }
-
   function openModal(title, tabsHtml, bodyHtml) {
     document.getElementById('modalTitle').innerHTML = title;
     const tEl = document.getElementById('modalTabs');
@@ -5585,7 +4486,7 @@
   function openPhone(tab = phoneTab) {
     activeModal = 'phone'; phoneTab = tab;
     const tabs = [
-      ['inbox','📩 Bandeja'], ['events','📅 Eventos'], ['shop','🛒 Tienda'], ['travel','🚗 Traslados'], ['map','🗺️ Mapa'], ['rescue','🐾 Rescatar']
+      ['inbox','📩 Bandeja'], ['shop','🛒 Tienda'], ['travel','🚗 Traslados'], ['map','🗺️ Mapa'], ['rescue','🐾 Rescatar']
     ].map(([id, lbl]) => `<button class="tab-btn ${tab===id?'active':''}" onclick="window._phoneTab('${id}')">${lbl}</button>`).join('');
 
     let body = `<div class="row" style="margin-bottom:8px"><span>🪙 Monedas: <b>${state.coins}</b></span><span>🐱 Gatos: <b>${state.cats.length}</b></span></div>`;
@@ -5603,40 +4504,6 @@
               <button class="btn bad" onclick="window._handleVisit('${m.id}',false)">✖ RECHAZAR</button>
             </div>` : `<div style="font-size:10px;color:var(--muted)">Estado: ${m.status}</div>`}
         </div>`).join('');
-    } else if (tab === 'events') {
-      const fmtEventTime = e => {
-        const day = Math.floor(e.scheduledAt / 86400) + 1;
-        const within = e.scheduledAt % 86400;
-        const hh = String(Math.floor(within / 3600)).padStart(2,'0');
-        const mm = String(Math.floor((within % 3600) / 60)).padStart(2,'0');
-        return `Día ${day} · ${hh}:${mm}`;
-      };
-      body += `
-        <div class="grid-2">
-          <div class="card">
-            <div class="row"><b>🏫 Visitas escolares</b><button class="btn ${state.eventsEnabled.school?'bad':''}" onclick="window._toggleEventCategory('school')">${state.eventsEnabled.school?'DESACTIVAR':'ACTIVAR'}</button></div>
-            <div style="font-size:10px;color:var(--muted)">Estado: <b>${state.eventsEnabled.school?'ENABLED':'DISABLED'}</b></div>
-          </div>
-          <div class="card">
-            <div class="row"><b>👵🏻 Visitantes mayores</b><button class="btn ${state.eventsEnabled.elderly?'bad':''}" onclick="window._toggleEventCategory('elderly')">${state.eventsEnabled.elderly?'DESACTIVAR':'ACTIVAR'}</button></div>
-            <div style="font-size:10px;color:var(--muted)">Estado: <b>${state.eventsEnabled.elderly?'ENABLED':'DISABLED'}</b></div>
-          </div>
-        </div>
-        <h3 style="margin:10px 0 6px">Solicitudes pendientes</h3>
-      `;
-      const requests = state.messages.filter(m => m.type === 'visit' && m.status === 'pendiente');
-      body += requests.length ? requests.map(m => `
-        <div class="card">
-          <div class="row"><b>${m.icon} ${m.requestName || m.from}</b><span style="color:var(--muted);font-size:10px">Pendiente</span></div>
-          <div style="margin:5px 0">Día ${Math.floor(m.requestedAt/86400)+1} · ${String(Math.floor((m.requestedAt%86400)/3600)).padStart(2,'0')}:${String(Math.floor((m.requestedAt%3600)/60)).padStart(2,'0')} · ${m.count} personas · ${m.durationHours||2} h</div>
-          <div class="row"><button class="btn good" onclick="window._handleVisit('${m.id}',true)">✔ Aceptar</button><button class="btn bad" onclick="window._handleVisit('${m.id}',false)">✖ Rechazar</button></div>
-        </div>`).join('') : '<div class="card" style="color:var(--muted)">No hay solicitudes pendientes.</div>';
-      body += '<h3 style="margin:10px 0 6px">Agenda</h3>';
-      body += state.eventSchedule.length ? [...state.eventSchedule].sort((a,b)=>a.scheduledAt-b.scheduledAt).map(e => `
-        <div class="card">
-          <div class="row"><b>${e.visitType==='school'?'🏫':'👵🏻'} ${e.name}</b><span style="font-size:10px"><b>${e.status}</b></span></div>
-          <div style="font-size:11px;margin-top:4px">${fmtEventTime(e)} · ${e.count} visitantes · ${e.durationHours||2} h</div>
-        </div>`).join('') : '<div class="card" style="color:var(--muted)">No hay visitas confirmadas.</div>';
     } else if (tab === 'shop') {
       body += `<div class="grid-2">` + SHOP_ITEMS.filter(s => s.price > 0).map(s => `
         <div class="card">
@@ -5672,44 +4539,13 @@
   }
 
   window._phoneTab = t => openPhone(t);
-  window._toggleEventCategory = category => {
-    if (category === 'school') state.eventsEnabled.school = !state.eventsEnabled.school;
-    if (category === 'elderly') state.eventsEnabled.elderly = !state.eventsEnabled.elderly;
-    saveGame(true);
-    openPhone('events');
-  };
   window._handleVisit = (id, ok) => {
     const m = state.messages.find(x => x.id === id);
     if (!m || m.status !== 'pendiente') return;
     m.status = ok ? 'aceptada' : 'rechazada';
-    m.unread = false;
-    if (ok) {
-      const visitType = m.visitType === 'school' ? 'school' : (m.visitType === 'senior' ? 'senior' : null);
-      if (!visitType) { m.status = 'rechazada'; }
-      else {
-        const duplicate = state.eventSchedule.some(e => e.id === m.id);
-        if (!duplicate) {
-          state.eventSchedule.push({
-            id: m.id,
-            visitType,
-            name: m.requestName || m.from,
-            count: Math.min(8, Math.max(1, Math.floor(Number(m.count) || 1))),
-            scheduledAt: m.requestedAt,
-            durationHours: Math.max(1, Math.floor(Number(m.durationHours) || 2)),
-            endsAt: m.requestedAt + Math.max(1, Math.floor(Number(m.durationHours) || 2)) * 3600,
-            status: 'Confirmed',
-            createdAt: state.gameSeconds
-          });
-          state.stats.visitsAccepted++;
-          addPhoneMsg(m.requestName || m.from, visitType === 'school' ? '🏫' : '👵🏻', 'info', `Visita confirmada para el Día ${Math.floor(m.requestedAt/86400)+1}.`, { unread:false });
-          showToast('✅ Visita confirmada en la agenda');
-        }
-      }
-    } else {
-      showToast('Visita rechazada');
-    }
+    if (ok) spawnVisitors(m.visitType, m.count);
     saveGame(true);
-    openPhone('events');
+    openPhone('inbox');
   };
   window._buyItem = id => {
     const item = SHOP_ITEMS.find(s => s.id === id);
@@ -5785,11 +4621,10 @@
   window._placeInv = id => {
     if (state.room === 'alley' || state.room === 'cemetery') { showToast('⚠️ Solo puedes colocar muebles dentro de la casa.'); return; }
     if (!state.inventory[id] || state.inventory[id] <= 0) return;
-    const def = SHOP_ITEMS.find(s => s.id === id) || SHOP_ITEMS[0];
-    const spot = findItemPlacementSpot(state.room, def, 0);
     state.inventory[id]--;
+    const spot = findFreeFloorSpot(state.room, 60, W - 60, 62, H - 44);
     const uid = 'pl_' + Date.now() + Math.random().toString(36).slice(2, 6);
-    state.placedItems.push({ uid, itemId: def.id, room: state.room, x: spot.x, y: spot.y, rot: 0, durability: 100 });
+    state.placedItems.push({ uid, itemId: id, room: state.room, x: spot.x, y: spot.y, rot: 0, durability: 100 });
     state.stats.itemsPlaced++;
     checkAchievements();
     saveGame(true);
@@ -5805,12 +4640,7 @@
   };
   document.getElementById('btnEditRotate').onclick = () => {
     const it = state.placedItems.find(x => x.uid === editState.itemId);
-    if (it) {
-      it.rot = it.rot ? 0 : 1;
-      clampPlacedItem(it);
-      saveGame(true);
-      playSfx(460, 0.05);
-    }
+    if (it) { it.rot = it.rot ? 0 : 1; saveGame(true); playSfx(460, 0.05); }
   };
   document.getElementById('btnEditStore').onclick = () => {
     const idx = state.placedItems.findIndex(x => x.uid === editState.itemId);
@@ -5909,16 +4739,18 @@
       openModal('📂 Cargar Partida', null, `<div class="card"><p>¿Deseas cargar la partida de la <b>Ranura ${idx + 1}</b>? El progreso no guardado en otra ranura se reemplazará.</p><div class="row"><button class="btn primary" onclick="window._loadSlot(${idx}, true)">Sí, cargar</button><button class="btn" onclick="window._cancelReset()">Cancelar</button></div></div>`);
       return;
     }
-    state = normalizeState(slot.state);
+    state = Object.assign(createFreshState(), slot.state);
     state.activeSlot = idx;
     visitors = [];
     particles = [];
     selectedCatId = null;
     editState = { active: false, itemId: null, dragging: false };
-    bathState = { catId: null, step: 0 };
     document.getElementById('editBanner').style.display = 'none';
     document.getElementById('catSheet').classList.remove('open');
-    syncSpeedUI();
+    document.getElementById('speedSub').textContent = 'x' + state.speed;
+    const sb = document.getElementById('speedBadge');
+    sb.textContent = 'x' + state.speed;
+    sb.style.display = state.speed > 1 ? 'inline-block' : 'none';
     updatePhoneBadge();
     updateZonePill();
     updateClockHUD();
@@ -5933,10 +4765,6 @@
       return;
     }
     localStorage.removeItem(SLOT_KEYS[idx]);
-    if (state.activeSlot === idx) {
-      state.activeSlot = null;
-      saveGame(true);
-    }
     showToast(`🗑️ Ranura ${idx + 1} eliminada.`);
     openConfig();
   };
@@ -6027,7 +4855,7 @@
     openModal('🌷 Memorial Felino', null, `
       <div class="card" style="text-align:center">
         <canvas id="memCv" width="56" height="48" style="background:#14111c;border-radius:10px;image-rendering:pixelated"></canvas>
-        <h3 style="margin:6px 0">${escHtml(rec.name)}</h3>
+        <h3 style="margin:6px 0">${rec.name}</h3>
         <div style="font-size:11px;color:var(--muted)">${breed.name} · Edad alcanzada: 80 días · Día ${rec.deathDay}</div>
         <div style="font-size:11px;margin:6px 0">Flor asignada: <b>${rec.flowerType} (${rec.flowerColor})</b></div>
         <p style="font-style:italic;color:var(--text)">${isBurial ? 'Este gatito ha sido enterrado en el jardín del refugio. Siempre será parte de nuestra familia.' : 'Descansa en paz entre las flores del refugio.'}</p>
@@ -6048,9 +4876,11 @@
   document.getElementById('btnSpeed').onclick = () => {
     const speeds = [1, 2, 3, 5];
     state.speed = speeds[(speeds.indexOf(state.speed) + 1) % speeds.length];
-    syncSpeedUI();
+    document.getElementById('speedSub').textContent = 'x' + state.speed;
+    const sb = document.getElementById('speedBadge');
+    sb.textContent = 'x' + state.speed;
+    sb.style.display = state.speed > 1 ? 'inline-block' : 'none';
     playSfx(500 + state.speed * 40, 0.06);
-    saveGame(true);
   };
 
   function updateZonePill() {
@@ -6080,51 +4910,6 @@
   }
 
   /* =========================================================
-     12b. UTILIDADES DE DESARROLLO (consola del navegador)
-     ========================================================= */
-  window.TinyPawsDev = {
-    help() {
-      console.info('🐾 TinyPawsDev → state, save(), addCoins(n), advanceDays(n), setSpeed(1|2|3|5), spawnCat(room?)');
-    },
-    get state() { return state; },
-    save() { saveGame(false); return state; },
-    addCoins(n = 100) {
-      state.coins = Math.max(0, state.coins + Math.trunc(Number(n) || 0));
-      saveGame(true);
-      return state.coins;
-    },
-    advanceDays(n = 1) {
-      const days = Math.max(1, Math.floor(Number(n) || 1));
-      const fromDay = getGameDay();
-      const base = Math.floor(state.gameSeconds / 86400);
-      state.gameSeconds = (base + days) * 86400 + (state.gameSeconds % 86400);
-      const toDay = getGameDay();
-      for (let d = fromDay + 1; d <= toDay; d++) onNewDay(d);
-      updateClockHUD();
-      updateZonePill();
-      saveGame(true);
-      return toDay;
-    },
-    setSpeed(speed = 1) {
-      const allowed = [1, 2, 3, 5];
-      state.speed = allowed.includes(Number(speed)) ? Number(speed) : 1;
-      syncSpeedUI();
-      saveGame(true);
-      return state.speed;
-    },
-    spawnCat(room) {
-      const targetRoom = (room && ROOMS[room] && room !== 'alley' && room !== 'cemetery') ? room : ((state.room === 'alley' || state.room === 'cemetery') ? 'living' : state.room);
-      const c = generateCatForEvent('rescue', targetRoom);
-      const spot = findFreeFloorSpot(targetRoom, 44, W - 44, 52, H - 32);
-      c.x = spot.x; c.y = spot.y; c.z = 0; c.onFurnitureId = null;
-      state.cats.push(c);
-      registerDiscovery(c);
-      saveGame(true);
-      return c;
-    }
-  };
-
-  /* =========================================================
      13. BUCLE PRINCIPAL E INICIO DE PARTIDA
      ========================================================= */
   function gameLoop(now) {
@@ -6137,16 +4922,6 @@
     // Renderizado
     drawRoom(state.room);
     drawVisitors();
-    if (state.room === 'front_garden') drawSchoolBus();
-    if (schoolBus) {
-      schoolBus.students
-        .filter(s => s.active && s.room === state.room)
-        .sort((a, b) => a.y - b.y)
-        .forEach(s => drawSchoolStudent(s));
-      if (schoolBus.teacher && schoolBus.teacher.active && schoolBus.teacher.room === state.room) {
-        drawSchoolStudent(schoolBus.teacher);
-      }
-    }
     const catsHere = getActiveCatsInRoom().slice().sort((a, b) => a.y - b.y);
     catsHere.forEach(c => drawCatSprite(ctx, c, c.x, c.y, 1));
     drawParticles();
@@ -6188,7 +4963,10 @@
       if (state.cemeteryCats.length === 0) refreshStrayZone('cemetery');
     }
 
-    syncSpeedUI();
+    document.getElementById('speedSub').textContent = 'x' + state.speed;
+    const sb = document.getElementById('speedBadge');
+    sb.textContent = 'x' + state.speed;
+    sb.style.display = state.speed > 1 ? 'inline-block' : 'none';
     updatePhoneBadge();
     updateZonePill();
     requestAnimationFrame(gameLoop);
