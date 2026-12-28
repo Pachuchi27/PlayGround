@@ -3162,27 +3162,90 @@
     ctx.save();
     ctx.translate(Math.round(schoolBus.x), Math.round(schoolBus.y));
 
-    ctx.fillStyle = 'rgba(0,0,0,0.28)';
-    ctx.beginPath(); ctx.ellipse(0, 31, 48, 7, 0, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = '#f0b72f'; ctx.fillRect(-48, -30, 96, 56);
-    ctx.fillStyle = '#d99a20'; ctx.fillRect(-48, 20, 96, 6);
-    ctx.fillStyle = '#ffd95a'; ctx.fillRect(-44, -26, 88, 8);
+    const roll = schoolBus.phase === 'arriving' || schoolBus.phase === 'departing'
+      ? Math.sin(performance.now() * 0.018) * 0.7 : 0;
 
-    ctx.fillStyle = '#2d3f4c';
-    ctx.fillRect(-40, -18, 20, 14); ctx.fillRect(-16, -18, 20, 14); ctx.fillRect(8, -18, 20, 14);
-    ctx.fillStyle = '#fff3a6'; ctx.fillRect(-45, -3, 7, 4); ctx.fillRect(38, -3, 7, 4);
+    // Sombra y carrocería roja-naranja inspiradas en el autobús escolar de referencia
+    ctx.fillStyle = 'rgba(0,0,0,0.42)';
+    ctx.beginPath(); ctx.ellipse(0, 43, 76, 8, 0, 0, Math.PI * 2); ctx.fill();
 
-    ctx.fillStyle = '#3a2c20';
-    ctx.fillRect(-34, 15, 13, 13); ctx.fillRect(21, 15, 13, 13);
-    ctx.fillStyle = '#4e3b2a';
-    ctx.beginPath(); ctx.arc(-27, 27, 7, 0, Math.PI * 2); ctx.arc(28, 27, 7, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = '#aeb6b8';
-    ctx.beginPath(); ctx.arc(-27, 27, 3, 0, Math.PI * 2); ctx.arc(28, 27, 3, 0, Math.PI * 2); ctx.fill();
+    ctx.save(); ctx.translate(0, roll);
+    ctx.fillStyle = '#ffb21a';
+    ctx.beginPath();
+    ctx.moveTo(-70,-30); ctx.lineTo(-62,-42); ctx.lineTo(-38,-48);
+    ctx.lineTo(57,-48); ctx.lineTo(72,-38); ctx.lineTo(76,-20);
+    ctx.lineTo(76,28); ctx.lineTo(62,38); ctx.lineTo(-68,38);
+    ctx.lineTo(-76,28); ctx.lineTo(-76,-18); ctx.closePath(); ctx.fill();
 
-    const doorX = 31;
-    ctx.fillStyle = '#b9781d'; ctx.fillRect(doorX - 3, -20, 17, 40);
-    ctx.fillStyle = '#4f6470'; ctx.fillRect(doorX, -17, 11, 13);
-    ctx.fillStyle = '#d98c1c'; ctx.fillRect(doorX, -4 + schoolBus.doorOpen * 5, 11, 25);
+    ctx.strokeStyle = '#17191d'; ctx.lineWidth = 4; ctx.stroke();
+    ctx.fillStyle = '#e69a12'; ctx.fillRect(-69,18,145,8);
+    ctx.fillStyle = '#ffd84a'; ctx.fillRect(-67,-40,134,10);
+
+    // Ventanas grandes con persianas/azul del cristal
+    ctx.fillStyle = '#27343d';
+    ctx.fillRect(-58,-35,20,42); ctx.fillRect(-34,-35,20,42);
+    ctx.fillRect(-10,-35,20,42); ctx.fillRect(14,-35,20,42);
+    ctx.fillRect(38,-35,22,42);
+    ctx.fillStyle = '#87d8ef';
+    for (const wx of [-56,-32,-8,16,40]) {
+      ctx.fillRect(wx,-33,16,34);
+      ctx.fillStyle = '#b9efff'; ctx.fillRect(wx+2,-31,5,30); ctx.fillStyle='#87d8ef';
+      ctx.fillStyle='#e9aa39'; ctx.fillRect(wx+11,-31,3,30); ctx.fillStyle='#87d8ef';
+    }
+
+    // Toldo superior, espejos, antena y luces
+    ctx.fillStyle='#15181c'; ctx.fillRect(-42,-52,96,4);
+    ctx.fillStyle='#ffcf32'; ctx.fillRect(-34,-58,42,7); ctx.fillRect(16,-58,28,7);
+    ctx.fillStyle='#ff7a20'; ctx.fillRect(-69,-44,7,7); ctx.fillRect(62,-44,7,7);
+    ctx.fillStyle='#17191d'; ctx.fillRect(-77,-30,9,18);
+    ctx.fillRect(-75,-12,14,5); ctx.fillStyle='#9db1ba'; ctx.fillRect(-73,-28,5,12);
+    ctx.strokeStyle='#17191d'; ctx.lineWidth=2; ctx.beginPath(); ctx.moveTo(-33,-49); ctx.lineTo(-29,-61); ctx.stroke();
+
+    // Puerta amarilla y panel frontal
+    ctx.fillStyle='#e99b13'; ctx.fillRect(-13,-36,25,62);
+    ctx.fillStyle='#17191d'; ctx.fillRect(-10,-34,19,54);
+    ctx.fillStyle='#65b8d3'; ctx.fillRect(-7,-31,13,16);
+    ctx.fillStyle='#1d2b31'; ctx.fillRect(-7,-13,13,31);
+
+    if (schoolBus.doorOpen > 0.05) {
+      const a = schoolBus.doorOpen;
+      ctx.fillStyle='#e99b13';
+      ctx.fillRect(-10,-31, -16*a, 18);
+      ctx.fillRect(3,-31, 16*a, 18);
+      ctx.fillStyle='#17191d';
+      ctx.fillRect(-10,-31, -4*a, 54);
+      ctx.fillRect(6,-31, 4*a, 54);
+    } else {
+      ctx.fillStyle='#ffd43b'; ctx.fillRect(-9,-13,16,31);
+      ctx.strokeStyle='#8f6516'; ctx.lineWidth=2;
+      ctx.strokeRect(-9,-13,16,31);
+    }
+
+    // Letrero ESCOLAR
+    ctx.fillStyle='#17191d'; ctx.fillRect(14,2,54,8);
+    ctx.fillStyle='#ffdf4a'; ctx.font='bold 8px sans-serif'; ctx.textAlign='left';
+    ctx.fillText('ESCOLAR',20,9);
+
+    // Parachoques, luces traseras y herramientas
+    ctx.fillStyle='#454d52'; ctx.fillRect(-76,30,152,9);
+    ctx.fillStyle='#ffefad'; ctx.fillRect(-73,31,9,5); ctx.fillRect(64,31,8,5);
+    ctx.fillStyle='#17191d'; ctx.fillRect(61,16,12,18);
+    ctx.fillStyle='#db3b31'; ctx.fillRect(64,18,6,5); ctx.fillRect(64,27,6,5);
+
+    // Ruedas con rotación fluida
+    const wheelAngle = schoolBus.phase === 'arriving' || schoolBus.phase === 'departing'
+      ? performance.now() * 0.012 : 0;
+    [[-49,34],[50,34]].forEach(([wx,wy]) => {
+      ctx.fillStyle='#202428'; ctx.beginPath(); ctx.arc(wx,wy,16,0,Math.PI*2); ctx.fill();
+      ctx.fillStyle='#e7edf0'; ctx.beginPath(); ctx.arc(wx,wy,10,0,Math.PI*2); ctx.fill();
+      ctx.fillStyle='#6f7b82'; ctx.beginPath(); ctx.arc(wx,wy,7,0,Math.PI*2); ctx.fill();
+      ctx.save(); ctx.translate(wx,wy); ctx.rotate(wheelAngle);
+      ctx.strokeStyle='#343a3e'; ctx.lineWidth=2;
+      for(let i=0;i<6;i++){ ctx.rotate(Math.PI/3); ctx.fillRect(-1,-6,2,12); }
+      ctx.restore();
+      ctx.fillStyle='#bec8cc'; ctx.beginPath(); ctx.arc(wx,wy,3,0,Math.PI*2); ctx.fill();
+    });
+    ctx.restore();
     ctx.restore();
   }
 
@@ -4126,15 +4189,17 @@
     schoolBus.phaseTimer = 0;
     schoolBus.elapsed = 0;
     schoolBus.x = W + 58;
-    schoolBus.y = 82;
+    // La calle del jardín frontal ocupa y=208..240; el eje de carrocería
+    // queda en y=218 para que ruedas y sombra se apoyen sobre el asfalto.
+    schoolBus.y = 218;
     schoolBus.doorOpen = 0;
     schoolBus.nextStudent = 0;
     schoolBus.students = [];
     for (let i = 0; i < shown; i++) {
       schoolBus.students.push({
         index:i, entered:false, boarded:false, room:'front_garden',
-        x:schoolBus.x + 36, y:schoolBus.y + 32,
-        tx:schoolBus.x + 36, ty:schoolBus.y + 32,
+        x:schoolBus.x - 8, y:schoolBus.y + 29,
+        tx:schoolBus.x - 8, ty:schoolBus.y + 29,
         shirt:['#4da6ff','#ff7587','#65c49a','#ffd166','#9b87f5'][i % 5],
         hair:['#3a2b22','#6b3d2b','#1e1e22','#d49a67'][i % 4],
         phase:rand(0,6), facing:-1, stepTimer:i * 0.42
@@ -4178,7 +4243,8 @@
       schoolBus.phaseTimer -= dtReal;
       if (schoolBus.phaseTimer <= 0 && schoolBus.nextStudent < schoolBus.students.length) {
         const s = schoolBus.students[schoolBus.nextStudent++];
-        s.room = 'front_garden'; s.x = schoolBus.x + 36; s.y = schoolBus.y + 31;
+        // Escalón derecho real de la puerta trasera del bus.
+        s.room = 'front_garden'; s.x = schoolBus.x - 8; s.y = schoolBus.y + 29;
       }
       let allEntered = schoolBus.nextStudent >= schoolBus.students.length;
       schoolBus.students.forEach((s, i) => {
@@ -4237,12 +4303,12 @@
       if (schoolBus.phaseTimer <= 0 && schoolBus.nextStudent < schoolBus.students.length) {
         const s = schoolBus.students[schoolBus.nextStudent++];
         s.boarded = false;
-        s.tx = schoolBus.x + 36; s.ty = schoolBus.y + 31;
+        s.tx = schoolBus.x - 8; s.ty = schoolBus.y + 29;
       }
       let allBoarded = schoolBus.nextStudent >= schoolBus.students.length;
       schoolBus.students.forEach((s, i) => {
         if (i < schoolBus.nextStudent && !s.boarded) {
-          if (moveSchoolStudent(s, dtReal, schoolBus.x + 36, schoolBus.y + 31, 30)) s.boarded = true;
+          if (moveSchoolStudent(s, dtReal, schoolBus.x - 8, schoolBus.y + 29, 30)) s.boarded = true;
           if (!s.boarded) allBoarded = false;
         } else if (i >= schoolBus.nextStudent) allBoarded = false;
       });
