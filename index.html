@@ -3618,17 +3618,11 @@
           ? { x: v.tx, y: v.ty }
           : getSchoolTrailPoint(group.trail, v.schoolIndex * 15);
 
-        if (!v.schoolLeader && v.entryIndex > group.nextEntryIndex + 1) {
-          const gateWaiter = group.members.find(member => member.entryIndex === group.nextEntryIndex + 1);
-          if (gateWaiter && gateWaiter.room === 'living') {
-            target = getSchoolTrailPoint(group.trail, v.schoolIndex * 15);
-          } else {
-            target = getSchoolTrailPoint(group.trail, v.schoolIndex * 15);
-          }
-        }
-
         if (!v.schoolLeader && v.entryIndex === group.nextEntryIndex + 1) {
           target = { x: 120, y: 24 };
+        } else if (!v.schoolLeader) {
+          const behind = v.entryIndex - (group.nextEntryIndex + 1);
+          target = { x: 120 - behind * 15, y: 206 };
         }
         const dx = target.x - v.x, dy = target.y - v.y;
         const distance = Math.hypot(dx, dy);
