@@ -3318,13 +3318,21 @@
     const walking = Math.hypot((v.tx || v.x) - v.x, (v.ty || v.y) - v.y) > 5;
     const step = walking ? Math.sin(v.phase || 0) : Math.sin((v.phase || 0) * 0.35) * 0.28;
     const bob = Math.abs(step) * (walking ? 1.1 : 0.25);
-    const armA = Math.round(step * 1.8);
-    const armB = Math.round(-step * 1.8);
+    let armA = Math.round(step * 1.8);
+    let armB = Math.round(-step * 1.8);
     const legA = Math.round(step * 1.5);
     const legB = Math.round(-step * 1.5);
 
     ctx.save();
     ctx.translate(Math.round(v.x), Math.round(v.y));
+
+    const interactionMode = v.interactionMode || null;
+    const lowering = interactionMode === 'crouch' || interactionMode === 'kneel';
+    if (lowering) {
+      ctx.translate(0, 3);
+      ctx.scale(1, 0.82);
+    }
+
     ctx.fillStyle = 'rgba(0,0,0,0.20)';
     ctx.beginPath(); ctx.ellipse(0, 8, 7, 2.2, 0, 0, Math.PI * 2); ctx.fill();
     ctx.scale(dir, 1);
@@ -3341,6 +3349,16 @@
     px(1, 7 + legB * 0.35, 4, 2, pal.shoes);
 
     // Brazos animados y uniforme
+    if (interactionMode === 'crouch' || interactionMode === 'kneel') {
+      armA = armA + 4;
+      armB = armB - 4;
+    } else if (interactionMode === 'greet') {
+      armA = 7;
+      armB = -2;
+    } else if (interactionMode === 'watch') {
+      armA = -2;
+      armB = 2;
+    }
     px(-7, -4 + armA * 0.35, 2, 6, pal.skin);
     px(5, -4 + armB * 0.35, 2, 6, pal.skin);
     px(-6, -5 + armA * 0.25, 3, 6, pal.clothes);
@@ -3403,6 +3421,14 @@
     ctx.restore();
     ctx.font = '8px sans-serif'; ctx.textAlign = 'center';
     ctx.fillText(v.icon || '🧒', v.x, v.y - 23 - bob);
+
+    if (v.feedback) {
+      ctx.save();
+      ctx.font = 'bold 11px sans-serif'; ctx.textAlign = 'center';
+      ctx.fillStyle = 'rgba(58,42,54,0.82)';
+      ctx.fillText(v.feedback, v.x, v.y - 31 - bob - Math.sin((v.phase || 0) * 0.8) * 1.5);
+      ctx.restore();
+    }
   }
 
   const CLEANER_PALETTES = [
@@ -3833,11 +3859,17 @@
   /* =========================================================
      8. SIMULACIÓN AUTÓNOMA: RELOJ, GATOS, REPRODUCCIÓN, VISITANTES
      ========================================================= */
-  function getActiveCatsInRoom() {
-    if (state.room === 'alley') return state.alleyCats;
-    if (state.room === 'cemetery') return state.cemeteryCats;
+  function getAllActiveCats() {
     const day = getGameDay();
-    return state.cats.filter(c => c.room === state.room && (!c.atVetUntilDay || day >= c.atVetUntilDay));
+    const shelter = (state.cats || []).filter(c => !c.atVetUntilDay || day >= c.atVetUntilDay);
+    return shelter.concat(state.alleyCats || [], state.cemeteryCats || []);
+  }
+
+  function getActiveCatsInRoom(roomId = state.room) {
+    if (roomId === 'alley') return (state.alleyCats || []).slice();
+    if (roomId === 'cemetery') return (state.cemeteryCats || []).slice();
+    const day = getGameDay();
+    return (state.cats || []).filter(c => c.room === roomId && (!c.atVetUntilDay || day >= c.atVetUntilDay));
   }
 
   function updateSimulation(dtReal) {
@@ -4025,6 +4057,35 @@
     if ((c.landFlex || 0) > 0) c.landFlex = Math.max(0, c.landFlex - dt);
 
     if (isNewborn) { c.action = 'sleep'; c.speedCur = 0; return; }
+
+    c.initiationCooldown = Math.max(0, (c.initiationCooldown || 0) - dt);
+    if (c.initiatedAction === 'approach' && c.targetStudentId) {
+      c.actionTimer = Math.max(0, (c.actionTimer || 0) - dt);
+      const student = schoolBus && schoolBus.students.find(s => s.id === c.targetStudentId && s.room === roomId);
+      if (!student || c.actionTimer <= 0) {
+        c.initiatedAction = null; c.targetStudentId = null; c.initiationGoal = null;
+        c.action = 'idle'; c.actionTimer = rand(1.5, 3); c.speedCur = 0;
+      } else {
+        const goal = c.initiationGoal || { x: student.x, y: student.y };
+        const dx = goal.x - c.x, dy = goal.y - c.y, d = Math.hypot(dx, dy);
+        if (d > 3) {
+          c.action = 'walk'; c.speedCur = Math.min(19, d * 0.8);
+          c.x += dx / d * c.speedCur * dt; c.y += dy / d * c.speedCur * dt;
+          c.facing = dx >= 0 ? 1 : -1; c.facingSmooth = c.facing;
+          c.animPhase = (c.animPhase || 0) + dt * 8;
+          resolveGroundCollisions(c, roomId);
+        } else {
+          c.action = 'sit'; c.speedCur = 0; c.animPhase = (c.animPhase || 0) + dt * 2;
+          c.facing = student.x >= c.x ? 1 : -1;
+          c.initiatedAction = null; c.initiationGoal = null;
+          c.emotion = '♡'; c.emotionTimer = 1.8;
+          c.petAnimTimer = 0.8;
+          student.feedback = '🐾'; student.feedbackTimer = 1.4;
+          student.interactionMode = 'kneel';
+        }
+      }
+      return;
+    }
 
     const cols = getRoomColliders(roomId);
 
@@ -4538,6 +4599,9 @@
   }
 
   function createSchoolStudent(index) {
+    const personalityTraits = ['gentle', 'playful', 'curious', 'shy', 'energetic', 'patient'];
+    const preferredActions = { gentle:['sit','pet'], playful:['play','run'], curious:['observe','greet'], shy:['watch','pet'], energetic:['play','run'], patient:['pet','observe'] };
+    const personality = pick(personalityTraits);
     return {
       id: `school-${Date.now()}-${index}-${Math.random().toString(36).slice(2, 7)}`,
       variant: index % STUDENT_PALETTES.length,
@@ -4545,6 +4609,16 @@
       active: false, phase: rand(0, 6), facing: 1,
       mode: 'bus', targetRoom: null, routeRooms: [], routeIndex: 0,
       path: [], pathIndex: 0, target: null, wait: 0, groupSlot: index,
+      personality,
+      preferredActions: preferredActions[personality].slice(),
+      relationships: {},
+      memories: {},
+      interactionMode: null,
+      interactionTimer: 0,
+      interactionCooldown: rand(8, 18),
+      catTargetId: null,
+      feedback: null,
+      feedbackTimer: 0,
       // Arrival AI telemetry.  No student is allowed to remain at the door or bus.
       stuckTime: 0, lastX: 0, lastY: 0, exploreChoice: 0
     };
@@ -4660,6 +4734,130 @@
     };
   }
 
+  function ensureSchoolStudentCatMemory(student, cat) {
+    if (!student.relationships) student.relationships = {};
+    if (!student.memories) student.memories = {};
+    if (!student.relationships[cat.id]) {
+      student.relationships[cat.id] = { trust: 35, affection: 35, interactions: 0, lastOutcome: null, lastSeen: 0 };
+      student.memories[cat.id] = { greeted: false, rejected: 0, lastAction: null, lastMood: null };
+    }
+    if (!student.personality) student.personality = 'curious';
+    if (!student.preferredActions) student.preferredActions = ['observe', 'greet'];
+  }
+
+  function studentCatResponse(student, cat) {
+    ensureSchoolStudentCatMemory(student, cat);
+    const rel = student.relationships[cat.id];
+    const mem = student.memories[cat.id];
+    const personality = student.personality || 'curious';
+    const personalityAffinity = personality === 'gentle' ? 12 : personality === 'patient' ? 10 : personality === 'playful' ? 7 : personality === 'energetic' ? 4 : 6;
+    const catMood = (cat.happy || 50) * 0.42 + (cat.energy || 50) * 0.24 + (cat.hunger || 50) * 0.08 + rel.affection * 0.26;
+    const distrust = mem.rejected * 7;
+    const ageBonus = cat.ageDays < 2 ? -35 : cat.ageDays >= 60 ? -8 : 5;
+    const personalityNames = cat.personality || 'Curioso';
+    const social = /Amistoso|Cariñoso|Juguetón|Sociable/i.test(personalityNames) ? 12 : /Tímido|Solitario|Territorial|Orgulloso/i.test(personalityNames) ? -12 : 0;
+    let acceptance = 38 + personalityAffinity + social + ageBonus - distrust + (rel.trust - 35) * 0.28;
+    if (cat.action === 'sleep' || cat.action === 'groom' || cat.energy < 20) acceptance -= 18;
+    if (student.interactionMode === 'crouch') acceptance += 8;
+    acceptance = clamp(acceptance, 8, 92);
+
+    if (Math.random() * 100 > acceptance) {
+      rel.lastOutcome = 'rejected'; mem.rejected = (mem.rejected || 0) + 1;
+      student.feedback = '↩'; student.feedbackTimer = 1.8;
+      student.interactionCooldown = rand(12, 22);
+      student.interactionMode = null; student.catTargetId = null;
+      cat.emotion = '😾'; cat.emotionTimer = 1.8;
+      cat.actionTimer = Math.max(cat.actionTimer || 0, 1.2);
+      return false;
+    }
+
+    rel.interactions++; rel.affection = clamp(rel.affection + rand(3, 7), 0, 100); rel.trust = clamp(rel.trust + rand(2, 5), 0, 100);
+    rel.lastOutcome = 'accepted'; rel.lastSeen = state.gameSeconds || 0;
+    mem.greeted = true; mem.lastAction = personality === 'playful' || personality === 'energetic' ? 'play' : 'pet'; mem.lastMood = catMood;
+    student.feedback = Math.random() < 0.5 ? '♥' : '♡'; student.feedbackTimer = 2.2;
+    student.interactionMode = personality === 'playful' || personality === 'energetic' ? 'crouch' : 'kneel';
+    student.interactionTimer = rand(2.2, 4.2);
+    cat.petAnimTimer = Math.max(cat.petAnimTimer || 0, 1.6);
+    cat.happy = clamp((cat.happy || 50) + rand(3, 7), 0, 100);
+    cat.emotion = catMood > 58 ? 'ฅ' : '♥'; cat.emotionTimer = 2;
+    particles.push({ room: cat.room, x: (student.x + cat.x) * 0.5, y: Math.min(student.y, cat.y) - 12, vx: rand(-5,5), vy: -10, life: 0.9, col:'#ff8ab8', size:2 });
+    return true;
+  }
+
+  function updateSchoolStudentCatInteractions(bus, s, dt) {
+    s.interactionCooldown = Math.max(0, (s.interactionCooldown || 0) - dt);
+    s.interactionTimer = Math.max(0, (s.interactionTimer || 0) - dt);
+    s.feedbackTimer = Math.max(0, (s.feedbackTimer || 0) - dt);
+    if (s.feedbackTimer <= 0) s.feedback = null;
+
+    if (bus.phase !== 'exploring' || s.mode !== 'explore') return;
+    if (s.interactionTimer > 0) {
+      s.phase += dt * 5;
+      s.wait = Math.max(s.wait || 0, 0.45);
+      if (s.catTargetId) {
+        const cat = getAllActiveCats().find(c => c.id === s.catTargetId && c.room === s.room);
+        if (cat) {
+          s.facing = cat.x >= s.x ? 1 : -1;
+          cat.facing = s.x >= cat.x ? 1 : -1;
+        }
+      }
+      return;
+    }
+
+    if (s.catTargetId) {
+      const oldCat = getAllActiveCats().find(c => c.id === s.catTargetId && c.room === s.room);
+      if (!oldCat) { s.catTargetId = null; s.interactionMode = null; }
+    }
+
+    if (s.interactionCooldown <= 0) {
+      const cats = getActiveCatsInRoom(s.room).filter(c => c.ageDays >= 2);
+      cats.forEach(c => ensureSchoolStudentCatMemory(s, c));
+      cats.sort((a,b) => {
+        const ra=s.relationships[a.id] ? s.relationships[a.id].affection : 35;
+        const rb=s.relationships[b.id] ? s.relationships[b.id].affection : 35;
+        return dist(s.x,s.y,b.x,b.y)-dist(s.x,s.y,a.x,a.y) || rb-ra;
+      });
+      const cat = cats.find(c => dist(s.x,s.y,c.x,c.y) < 58);
+      if (cat) {
+        s.catTargetId = cat.id;
+        const d = dist(s.x,s.y,cat.x,cat.y);
+        if (d > 22) {
+          s.interactionMode = s.personality === 'shy' ? 'watch' : 'approach';
+          s.target = studentSafePoint(s.room, cat.x + (cat.x >= s.x ? -16 : 16), cat.y + 4);
+          s.path = buildStudentPath(s.room, s, s.target); s.pathIndex = 0;
+          s.tx=s.target.x; s.ty=s.target.y;
+        } else {
+          s.interactionMode = s.personality === 'shy' ? 'crouch' : 'greet';
+          studentCatResponse(s, cat);
+        }
+      }
+    }
+
+    // Sociable cats may close the distance; shy or tired cats stay put or leave.
+    getActiveCatsInRoom(s.room).filter(c => c.ageDays >= 2).forEach(cat => {
+      if ((cat.initiationCooldown || 0) > 0) return;
+      const d = dist(s.x, s.y, cat.x, cat.y);
+      if (d > 68 || d < 18) return;
+      ensureSchoolStudentCatMemory(s, cat);
+      const rel = s.relationships[cat.id];
+      const name = cat.personality || 'Curioso';
+      const social = /Amistoso|Cariñoso|Juguetón|Sociable/i.test(name) ? 24 : /Tímido|Solitario|Territorial|Orgulloso/i.test(name) ? -24 : 4;
+      if (Math.random() * 100 > 42 + social + (rel.affection - 35) * 0.22 + (cat.energy || 50) * 0.12) return;
+
+      cat.initiationCooldown = rand(18, 32);
+      s.catTargetId = cat.id;
+      s.interactionMode = 'watch';
+      const goal = studentSafePoint(s.room, s.x + (s.x >= cat.x ? 14 : -14), s.y + 2);
+      cat.targetStudentId = s.id;
+      cat.initiatedAction = 'approach';
+      cat.action = 'walk';
+      cat.actionTimer = 2.5;
+      cat.initiationGoal = goal;
+      cat.facing = s.x >= cat.x ? 1 : -1;
+      s.feedback = '!?'; s.feedbackTimer = 1.1;
+    });
+  }
+
   function updateSchoolBus(dt, nowDay, gameSeconds = null) {
     const bus = schoolBus;
     if (!bus) return;
@@ -4726,6 +4924,9 @@
       const active = bus.students.filter(s=>s.active);
       active.forEach(s => {
         s.phase += dt*8;
+        if (bus.phase==='exploring' && s.mode==='explore') {
+          updateSchoolStudentCatInteractions(bus, s, dt);
+        }
         if (bus.phase==='exploring' && s.mode==='explore' && s.wait<=0 && !s.targetRoom) {
           chooseIndependentStudentDestination(s);
         }
@@ -4927,7 +5128,7 @@
 
     bus.students.forEach(s => {
       if (!s.active || s.room !== 'front_garden') return;
-      drawSchoolStudent({ x:s.x, y:s.y, tx:s.tx || s.x, ty:s.ty || s.y, facing:s.facing || 1, variant:s.variant, phase:s.phase || 0 });
+      drawSchoolStudent(s);
     });
   }
 
@@ -5892,10 +6093,7 @@
       schoolBus.students
         .filter(s => s.active && s.room === state.room)
         .sort((a, b) => a.y - b.y)
-        .forEach(s => drawSchoolStudent({
-          x:s.x, y:s.y, tx:s.tx || s.x, ty:s.ty || s.y,
-          facing:s.facing || 1, variant:s.variant, phase:s.phase || 0
-        }));
+        .forEach(s => drawSchoolStudent(s));
     }
     const catsHere = getActiveCatsInRoom().slice().sort((a, b) => a.y - b.y);
     catsHere.forEach(c => drawCatSprite(ctx, c, c.x, c.y, 1));
