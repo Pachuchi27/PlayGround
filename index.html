@@ -4499,7 +4499,13 @@
       wheelPhase: 0, suspension: 0, clock: 0, activeIndex: 0, stepWait: 0,
       dueDay: null, smokeTimer: 0, smoke: [],
       students: Array.from({ length: Math.min(count, 8) }, (_, i) => ({
-        variant: i % STUDENT_PALETTES.length, x: 0, y: 0, active: false, done: false
+        variant: i % STUDENT_PALETTES.length,
+        x: 0, y: 0,
+        tx: 0, ty: 0,
+        active: false,
+        done: false,
+        phase: rand(0, 6),
+        roamTimer: 0
       }))
     };
   }
@@ -4533,28 +4539,71 @@
     if (bus.phase === 'unloading' || bus.phase === 'loading') {
       bus.stepWait = Math.max(0, bus.stepWait - dt);
       const student = bus.students[bus.activeIndex];
+
       if (student && bus.stepWait <= 0) {
         if (!student.active) {
           student.active = true;
-          student.x = bus.phase === 'unloading' ? bus.x + 72 : 120;
-          student.y = bus.phase === 'unloading' ? 211 : 39;
+          student.done = false;
+          if (bus.phase === 'unloading') {
+            student.x = bus.x + 83;
+            student.y = 214;
+            student.tx = rand(42, 332);
+            student.ty = rand(80, 205);
+          } else {
+            student.x = student.tx || rand(42, 332);
+            student.y = student.ty || rand(80, 205);
+            student.tx = bus.x + 83;
+            student.ty = 214;
+          }
         }
-        const targetX = bus.phase === 'unloading' ? 120 : bus.x + 72;
-        const targetY = bus.phase === 'unloading' ? 36 : 211;
-        const dx = targetX - student.x, dy = targetY - student.y;
+
+        const dx = student.tx - student.x, dy = student.ty - student.y;
         const distance = Math.hypot(dx, dy);
         student.phase = (student.phase || 0) + dt * 10;
-        if (distance <= 48 * dt) {
-          student.x = targetX; student.y = targetY;
-          student.active = false; student.done = true;
-          bus.activeIndex++; bus.stepWait = 0.38;
+        if (distance <= 40 * dt) {
+          student.x = student.tx;
+          student.y = student.ty;
+          if (bus.phase === 'unloading') {
+            student.done = true;
+            student.active = true;
+            student.tx = student.x + rand(-14, 14);
+            student.ty = clamp(student.y + rand(-12, 12), 72, 206);
+            student.roamTimer = rand(1.5, 4);
+            bus.activeIndex++;
+            bus.stepWait = 0.65;
+          } else {
+            student.active = false;
+            student.done = true;
+            bus.activeIndex++;
+            bus.stepWait = 0.42;
+          }
         } else if (distance > 0) {
-          student.x += dx / distance * 48 * dt;
-          student.y += dy / distance * 48 * dt;
+          student.x += dx / distance * 42 * dt;
+          student.y += dy / distance * 42 * dt;
         }
       }
+
+      if (bus.phase === 'unloading') {
+        bus.students.forEach((s, i) => {
+          if (!s.done) return;
+          s.roamTimer -= dt;
+          if (s.roamTimer <= 0) {
+            s.tx = clamp(s.x + rand(-34, 34), 36, 348);
+            s.ty = clamp(s.y + rand(-24, 24), 72, 206);
+            s.roamTimer = rand(2, 5);
+          }
+          const rx = s.tx - s.x, ry = s.ty - s.y;
+          const rd = Math.hypot(rx, ry);
+          if (rd > 1) {
+            s.x += rx / rd * 18 * dt;
+            s.y += ry / rd * 18 * dt;
+            s.phase = (s.phase || 0) + dt * 6;
+          }
+        });
+      }
+
       if (bus.activeIndex >= bus.students.length && bus.stepWait <= 0) {
-            if (bus.phase === 'unloading') {
+        if (bus.phase === 'unloading') {
           bus.phase = 'parked'; bus.doorOpen = false;
           bus.dueDay = nowDay + 1;
           showToast('🚌 El autobús escolar permanecerá estacionado por el día completo.');
@@ -4568,7 +4617,12 @@
     if (bus.phase === 'parked' && nowDay >= bus.dueDay) {
       bus.phase = 'loading'; bus.doorOpen = true;
       bus.activeIndex = 0; bus.stepWait = 0.5;
-      bus.students.forEach(s => { s.done = false; s.active = false; });
+      bus.students.forEach(s => {
+        s.done = false;
+        s.active = false;
+        s.tx = s.x;
+        s.ty = s.y;
+      });
     } else if (bus.phase === 'departing') {
       bus.x -= 116 * dt;
       if (bus.x < -120) schoolBus = null;
