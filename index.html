@@ -3112,18 +3112,25 @@
       { main: '#ea8cc5', dark: '#d15fa4', shoe: '#c94c93' }, // Rosa clásico (ref. 90883.jpg)
       { main: '#c69ce8', dark: '#9e72c7', shoe: '#8b5fb5' }, // Lila suave
       { main: '#8cc5ea', dark: '#5e9bc4', shoe: '#4c86ad' }, // Celeste pastel
-      { main: '#f09484', dark: '#cc6a5a', shoe: '#b55848' }  // Coral suave
+      { main: '#f09484', dark: '#cc6a5a', shoe: '#b55848' }, // Coral suave
+      { main: '#66c5a2', dark: '#3f9f80', shoe: '#358568' }, // Verde agua
+      { main: '#e5c26c', dark: '#c29b43', shoe: '#a58135' }  // Dorado suave
     ],
     1: [
       { main: '#bd913c', dark: '#8f6926', pants: '#80a199', pantsDark: '#5e7d76' }, // Ocre/mostaza (ref. 90884.jpg)
       { main: '#7a8c45', dark: '#58662e', pants: '#89a39b', pantsDark: '#637d75' }, // Verde oliva
       { main: '#c46b48', dark: '#964a2e', pants: '#889fa8', pantsDark: '#627982' }, // Terracota
-      { main: '#5f7a94', dark: '#42586e', pants: '#93a6a0', pantsDark: '#6c807a' }  // Azul pizarra
+      { main: '#5f7a94', dark: '#42586e', pants: '#93a6a0', pantsDark: '#6c807a' }, // Azul pizarra
+      { main: '#7b61a8', dark: '#59447f', pants: '#9d99b6', pantsDark: '#767293' }, // Morado
+      { main: '#b76b82', dark: '#88495a', pants: '#9aaeb1', pantsDark: '#72878a' }  // Malva
     ],
     2: [
       { main: '#2b2422', light: '#453b37', shirt: '#6ec5e8', pants: '#1e355e' }, // Marrón oscuro/carbón (ref. 90885.jpg)
       { main: '#1f2c47', light: '#334569', shirt: '#e6f2fa', pants: '#17233b' }, // Azul marino
-      { main: '#4a1f28', light: '#6b2f3c', shirt: '#8fd1eb', pants: '#1e3152' }  // Borgoña
+      { main: '#4a1f28', light: '#6b2f3c', shirt: '#8fd1eb', pants: '#1e3152' }, // Borgoña
+      { main: '#315d50', light: '#477768', shirt: '#f2dfad', pants: '#263f48' }, // Verde botella
+      { main: '#5d5369', light: '#776b83', shirt: '#cfe7e4', pants: '#3e4a62' }, // Gris púrpura
+      { main: '#3e4f71', light: '#596d93', shirt: '#f3c98f', pants: '#263550' }  // Azul grisáceo
     ]
   };
 
@@ -4242,7 +4249,8 @@
     const usable = Math.max(80, (rb.right - rb.left) - 36);
     for (let i = 0; i < shown; i++) {
       const variant = type === 'senior' ? (i % 3) : null;
-      const paletteIdx = type === 'senior' ? (i < 3 ? 0 : randInt(0, 3)) : 0;
+      const paletteCount = type === 'senior' ? SENIOR_PALETTES[variant].length : 1;
+      const paletteIdx = type === 'senior' ? randInt(0, paletteCount - 1) : 0;
       const spawnX = clamp(Math.round(rb.left + 18 + ((i + 0.5) / shown) * usable + rand(-7, 7)), rb.left + 14, rb.right - 14);
       const spawnY = clamp(Math.round(rb.bottom - 16 + rand(-3, 3)), rb.top + 20, rb.bottom - 8);
       const vTarget = findVisitorSpot(vRoom);
