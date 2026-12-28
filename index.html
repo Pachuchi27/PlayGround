@@ -4719,6 +4719,25 @@
     student.pathIndex = 0;
     student._doorTarget = null;
     student.stuckTime = 0;
+
+    if (student.room === 'front_garden') {
+      // Recover from the disembark line directly into the house.  Do not send
+      // the student to another garden spot or leave the route at an unknown
+      // destination.
+      const door = (ROOMS.front_garden.doors || []).find(d => d.to === 'living') || (ROOMS.front_garden.doors || [])[0];
+      if (door) {
+        const destinations = Object.keys(ROOMS).filter(r => r !== 'alley' && r !== 'cemetery' && r !== 'front_garden');
+        const room = destinations.length ? destinations[(student.groupSlot + (student.exploreChoice || 0)) % destinations.length] : door.to;
+        student.targetRoom = room;
+        student.routeRooms = studentRoomRoute('front_garden', room);
+        student.routeIndex = 0;
+        student.exploreChoice = (student.exploreChoice || 0) + 1;
+        student._doorTarget = null;
+        student.wait = 0;
+        return;
+      }
+    }
+
     chooseIndependentStudentDestination(student);
   }
 
@@ -4882,7 +4901,26 @@
           bus.phase='exploring'; bus.doorOpen=false; bus.dueDay=nowDay+1;
           bus.students.forEach(student => {
             student.mode='explore';
-            chooseIndependentStudentDestination(student);
+            student.interactionMode = null;
+            student.catTargetId = null;
+            student.wait = 0;
+            student.path = [];
+            student.pathIndex = 0;
+            student.stuckTime = 0;
+            student.lastX = student.x;
+            student.lastY = student.y;
+
+            // Every child starts with an explicit route out of the front garden
+            // and into the house.  This is assigned once the whole disembark
+            // line has formed, rather than relying on a later idle callback.
+            const door = (ROOMS.front_garden.doors || []).find(d => d.to === 'living') || (ROOMS.front_garden.doors || [])[0];
+            if (door) {
+              chooseIndependentStudentDestination(student);
+              const destination = student.targetRoom;
+              student.routeRooms = studentRoomRoute('front_garden', destination);
+              student.routeIndex = 0;
+              student._doorTarget = null;
+            }
           });
         }
         return;
@@ -5027,20 +5065,21 @@
             );
             if(s.stuckTime>2.8 || besideBus){
               recalibrateStudent(s);
-              // If recalculation starts in front_garden, force the route through
-              // the nearest real door rather than allowing the student to orbit
-              // the disembark point or stand on the sidewalk.
+
+              // Regardless of the recovery reason, a student in the front garden
+              // must first walk through the real house entrance.  The route may
+              // continue to a chosen house room, but it must never stop at the
+              // bus or orbit the disembark line.
               if(s.room==='front_garden'){
-                // Front-garden exit is always the house entrance; students must
-                // never turn behind the bus or stop on the road.
-                const door=(ROOMS.front_garden.doors||[])[0];
+                const door=(ROOMS.front_garden.doors||[]).find(d=>d.to==='living') || (ROOMS.front_garden.doors||[])[0];
                 if(door){
-                  s.targetRoom=door.to;
-                  s.routeRooms=studentRoomRoute('front_garden',door.to);
+                  if(!s.targetRoom || s.targetRoom==='front_garden') s.targetRoom='living';
+                  s.routeRooms=studentRoomRoute('front_garden',s.targetRoom);
                   s.routeIndex=0;
-                  s._doorTarget=studentSafePoint('front_garden',120,56);
+                  s._doorTarget=studentSafePoint('front_garden',door.x,door.y);
                   s.path=buildStudentPath('front_garden',s,s._doorTarget);
-                  s.pathIndex=0;s.wait=0;
+                  s.pathIndex=0;
+                  s.wait=0;
                 }
               }
             }
