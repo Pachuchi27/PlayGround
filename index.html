@@ -3675,6 +3675,87 @@
         }
         return true;
       }
+      if (v.role === 'school' && v.schoolVisitUntil) {
+        const secondsLeft = v.schoolVisitUntil - state.gameSeconds;
+        if (secondsLeft <= 0) {
+          const exitSide = v.schoolExitDirection || (v.x < W / 2 ? -1 : 1);
+          v.tx = exitSide < 0 ? -12 : W + 12;
+          v.ty = H - 18;
+          v.schoolLeaving = true;
+          v.room = 'living';
+        }
+        if (v.schoolLeaving) {
+          v.facing = v.tx >= v.x ? 1 : -1;
+          v.x += v.facing * v.speed * dtReal;
+          v.y += Math.sign(v.ty - v.y) * Math.min(Math.abs(v.ty - v.y), v.speed * 0.55 * dtReal);
+          if (v.x < -10 || v.x > W + 10) return false;
+          return true;
+        }
+
+        const profile = getStudentProfile(v);
+        profile.decisionTimer -= dtReal;
+        profile.cooldown = Math.max(0, profile.cooldown - dtReal);
+
+        const nearbyCats = state.cats.filter(c => c.room === v.room && dist(v.x, v.y, c.x, c.y) < 150);
+        if (profile.decisionTimer <= 0) chooseStudentActivity(v, nearbyCats);
+
+        if (profile.activity === 'descansar') {
+          v.petTimer = 0;
+          v.tx = clamp(v.x + rand(-18, 18), 36, W - 36);
+          v.ty = clamp(v.y + rand(-18, 18), 48, H - 34);
+        } else if (profile.targetCatId) {
+          const cat = state.cats.find(c => c.id === profile.targetCatId && c.room === v.room);
+          if (!cat) {
+            profile.targetCatId = null;
+            profile.activity = 'buscar gato';
+          } else {
+            const catDistance = dist(v.x, v.y, cat.x, cat.y);
+            const mem = getCatStudentMemory(cat, v.schoolIdentity || v.schoolIndex);
+
+            if (catDistance > 16) {
+              v.tx = cat.x;
+              v.ty = cat.y;
+              v.facing = cat.x >= v.x ? 1 : -1;
+              v.x += (cat.x - v.x) / Math.max(1, catDistance) * v.speed * dtReal;
+              v.y += (cat.y - v.y) / Math.max(1, catDistance) * v.speed * dtReal;
+            } else {
+              v.petTimer = profile.activity === 'observar' ? 0 : 0.9;
+              v.facing = cat.x >= v.x ? 1 : -1;
+
+              if (profile.cooldown <= 0 && profile.interactionTimer <= 0) {
+                profile.interactionTimer = rand(2.5, 5);
+                if (canCatAcceptStudent(cat, v)) {
+                  mem.interactions++;
+                  mem.trust = clamp(mem.trust + randInt(2, 7), 0, 100);
+                  mem.accepted = true;
+                  mem.lastInteraction = state.gameSeconds;
+                  cat.happy = clamp(cat.happy + randInt(3, 8), 0, 100);
+                  cat.petAnimTimer = profile.activity === 'jugar' ? 1.2 : 0.8;
+                  cat.emotion = profile.activity === 'jugar' ? 'play' : 'happy';
+                  cat.emotionTimer = 1.2;
+                  cat.action = profile.activity === 'jugar' && cat.energy > 35 ? 'run' : cat.action;
+                  if (profile.activity === 'jugar') cat.actionTimer = rand(1, 2.5);
+                  if (profile.activity === 'sentarse') cat.action = 'sit';
+                  profile.cooldown = rand(3, 7);
+                } else {
+                  mem.accepted = false;
+                  mem.avoids = mem.trust < 35;
+                  mem.lastInteraction = state.gameSeconds;
+                  cat.facing = cat.x >= v.x ? -1 : 1;
+                  cat.emotion = 'fear';
+                  cat.emotionTimer = 1.4;
+                  cat.tx = clamp(cat.x + (cat.x >= v.x ? 18 : -18), 36, W - 36);
+                  cat.ty = clamp(cat.y + rand(-12, 12), 48, H - 34);
+                  profile.activity = 'observar';
+                  profile.cooldown = rand(5, 9);
+                  profile.targetCatId = null;
+                }
+              }
+              profile.interactionTimer = Math.max(0, profile.interactionTimer - dtReal);
+            }
+          }
+        }
+      }
       if (v.role === 'school' && v.schoolVisitUntil && state.gameSeconds >= v.schoolVisitUntil) return false;
       if (v.role === 'school' && !v.schoolVisitUntil) v.schoolVisitUntil = state.gameSeconds + 86400;
       if (Math.hypot(v.tx - v.x, v.ty - v.y) < 6) {
@@ -4166,6 +4247,103 @@
     return trail[0] || { x: 192, y: 120 };
   }
 
+  /* =========================================================
+     SISTEMA IA — ALUMNOS ESCOLARES Y RESPUESTA DE GATOS
+     ========================================================= */
+  const STUDENT_PERSONALITIES = ['Sensible','Juguetón','Curioso','Tranquilo','Tímido','Sociable','Paciente'];
+  const STUDENT_ACTIVITY_LABELS = ['observar','acariciar','jugar','sentarse','descansar','cambiar de gato'];
+
+  function getStudentProfile(visitor) {
+    if (!visitor.studentProfile) {
+      visitor.studentProfile = {
+        personality: visitor.variant != null ? STUDENT_PERSONALITIES[(visitor.schoolIndex + visitor.variant) % STUDENT_PERSONALITIES.length] : pick(STUDENT_PERSONALITIES),
+        patience: randInt(55, 95),
+        shyness: randInt(15, 85),
+        playfulness: randInt(20, 95),
+        gentleness: randInt(55, 100),
+        curiosity: randInt(25, 100),
+        energy: randInt(65, 100),
+        memories: {},
+        activity: 'buscar gato',
+        interactionTimer: 0,
+        decisionTimer: rand(0.8, 2.5),
+        cooldown: 0,
+        targetCatId: null
+      };
+    }
+    return visitor.studentProfile;
+  }
+
+  function getCatStudentMemory(cat, studentId) {
+    if (!cat.studentMemories) cat.studentMemories = {};
+    if (!cat.studentMemories[studentId]) cat.studentMemories[studentId] = {
+      trust: randInt(20, 55),
+      interactions: 0,
+      preference: randInt(-20, 35),
+      lastInteraction: -999,
+      accepted: true,
+      avoids: false
+    };
+    return cat.studentMemories[studentId];
+  }
+
+  function getCatMoodState(cat) {
+    if (cat.action === 'sleep') return 'durmiendo';
+    if (cat.action === 'eat' || cat.action === 'eating') return 'comiendo';
+    if (cat.action === 'run' || cat.action === 'jumping_up' || cat.action === 'scratch' || cat.action === 'scratching') return 'jugando';
+    if ((cat.energy || 0) < 25 || (cat.happy || 0) < 35) return 'frightened';
+    if (cat.emotion === 'fear' || cat.emotionTimer > 0) return 'evitando';
+    return 'disponible';
+  }
+
+  function canCatAcceptStudent(cat, student) {
+    const profile = getStudentProfile(student);
+    const mood = getCatMoodState(cat);
+    if (['durmiendo','comiendo','frightened','evitando'].includes(mood)) return false;
+    if ((cat.ageDays || 0) < 2) return false;
+
+    const mem = getCatStudentMemory(cat, student.schoolIdentity || student.schoolIndex);
+    if ((state.gameSeconds - mem.lastInteraction) < 12) return false;
+    const approachTolerance = profile.gentleness * 0.35 + mem.trust * 0.55;
+    let chance = approachTolerance - (mood === 'jugando' ? 18 : 0);
+    if (cat.personality === 'Tímido') chance -= profile.shyness * 0.25;
+    if (cat.personality === 'Sociable' || cat.personality === 'Cariñoso') chance += 15;
+    return chance + rand(-20, 20) > 48;
+  }
+
+  function chooseStudentActivity(student, nearbyCats) {
+    const p = getStudentProfile(student);
+    p.decisionTimer = rand(2.5, 6);
+    p.cooldown = Math.max(0, p.cooldown - 1);
+
+    if (p.energy < 28 || (student.schoolVisitUntil && student.schoolVisitUntil - state.gameSeconds < 900)) {
+      p.activity = 'descansar';
+      p.targetCatId = null;
+      return;
+    }
+
+    if (nearbyCats.length === 0) {
+      p.activity = 'buscar gato';
+      p.targetCatId = null;
+      return;
+    }
+
+    const available = nearbyCats.filter(c => c.room === student.room && getCatMoodState(c) !== 'durmiendo');
+    if (!available.length) { p.activity = 'observar'; return; }
+
+    available.sort((a, b) => {
+      const aMem = getCatStudentMemory(a, student.schoolIdentity || student.schoolIndex);
+      const bMem = getCatStudentMemory(b, student.schoolIdentity || student.schoolIndex);
+      return (bMem.trust + bMem.preference) - (aMem.trust + aMem.preference);
+    });
+
+    p.targetCatId = available[0].id;
+    if (p.personality === 'Juguetón' && p.playfulness > 58 && getCatMoodState(available[0]) === 'disponible') p.activity = 'jugar';
+    else if (p.personality === 'Tímido') p.activity = 'observar';
+    else if (p.personality === 'Tranquilo' || p.personality === 'Paciente') p.activity = 'sentarse';
+    else p.activity = 'acercarse';
+  }
+
   function recordSchoolLeaderPath(group, leader) {
     const last = group.trail[group.trail.length - 1];
     const distance = last ? Math.hypot(leader.x - last.x, leader.y - last.y) : Infinity;
@@ -4214,6 +4392,8 @@
         role: type,
         schoolLeader,
         schoolIndex,
+        schoolIdentity: isSchool ? 'school_' + Date.now() + '_' + i : null,
+        schoolExitDirection: isSchool ? -group.direction : 0,
         schoolGroup: group,
         variant,
         paletteIdx,
