@@ -3287,6 +3287,88 @@
     ctx.restore();
   }
 
+  const STUDENT_PALETTES = [
+    { hair:'#a54b30', skin:'#f2c4a2', clothes:'#b9383d', accent:'#f3e5c8', pants:'#31527d', shoes:'#4a3024' },
+    { hair:'#4b2a20', skin:'#f1c8a5', clothes:'#38a8ca', accent:'#ebc75f', pants:'#26304a', shoes:'#4a2e20' },
+    { hair:'#e9b84f', skin:'#f5d4ae', clothes:'#c572d4', accent:'#ffe181', pants:'#e7e1cf', shoes:'#8c78a4' },
+    { hair:'#322625', skin:'#8a563e', clothes:'#cc6e35', accent:'#e7c84f', pants:'#35527a', shoes:'#3a2921' },
+    { hair:'#d5ae78', skin:'#f1d2a8', clothes:'#9b70b5', accent:'#4fc6bc', pants:'#356574', shoes:'#665349' },
+    { hair:'#7d3d2d', skin:'#f2c0a1', clothes:'#f1f0e8', accent:'#c93c43', pants:'#d0d7df', shoes:'#8b3e32' },
+    { hair:'#2d2436', skin:'#f1c3a6', clothes:'#25a77b', accent:'#d94882', pants:'#35678a', shoes:'#302a29' },
+    { hair:'#8e553b', skin:'#f3c7a4', clothes:'#69bdce', accent:'#f7ead2', pants:'#6c4b37', shoes:'#3a3029' }
+  ];
+
+  function drawSchoolStudent(v) {
+    const style = ((typeof v.variant === 'number' ? v.variant : 0) % 8 + 8) % 8;
+    const pal = STUDENT_PALETTES[style];
+    const dir = (v.facing || 1) >= 0 ? 1 : -1;
+    const walking = Math.hypot((v.tx || v.x) - v.x, (v.ty || v.y) - v.y) > 5;
+    const step = walking ? Math.sin(v.phase || 0) : Math.sin((v.phase || 0) * 0.35) * 0.28;
+    const bob = Math.abs(step) * (walking ? 1.1 : 0.25);
+    const armA = Math.round(step * 1.8);
+    const armB = Math.round(-step * 1.8);
+    const legA = Math.round(step * 1.5);
+    const legB = Math.round(-step * 1.5);
+
+    ctx.save();
+    ctx.translate(Math.round(v.x), Math.round(v.y));
+    ctx.fillStyle = 'rgba(0,0,0,0.20)';
+    ctx.beginPath(); ctx.ellipse(0, 8, 7, 2.2, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.scale(dir, 1);
+
+    const px = (rx, ry, rw, rh, col) => {
+      ctx.fillStyle = col;
+      ctx.fillRect(Math.round(rx), Math.round(ry + bob), Math.round(rw), Math.round(rh));
+    };
+
+    // Piernas y zapatos
+    px(-4, 3 + legA * 0.35, 3, 5, pal.pants);
+    px(1, 3 + legB * 0.35, 3, 5, pal.pants);
+    px(-5, 7 + legA * 0.35, 4, 2, pal.shoes);
+    px(1, 7 + legB * 0.35, 4, 2, pal.shoes);
+
+    // Brazos animados y uniforme
+    px(-7, -4 + armA * 0.35, 2, 6, pal.skin);
+    px(5, -4 + armB * 0.35, 2, 6, pal.skin);
+    px(-6, -5 + armA * 0.25, 3, 6, pal.clothes);
+    px(4, -5 + armB * 0.25, 3, 6, pal.clothes);
+    px(-5, -7, 10, 10, pal.clothes);
+    px(-3, -6, 6, 8, pal.accent);
+
+    // Cabeza y rostro
+    px(-5, -15, 10, 9, pal.skin);
+
+    if (style === 0) {
+      px(-5, -17, 10, 4, pal.hair); px(-6, -15, 2, 7, pal.hair); px(4, -15, 2, 7, pal.hair);
+      px(-4, -12, 1, 1, '#60bd83'); px(2, -12, 1, 1, '#60bd83'); px(-1, -9, 3, 1, '#bf6b77');
+    } else if (style === 1) {
+      px(-5, -17, 10, 4, pal.hair); px(-5, -15, 2, 5, pal.hair); px(-3, -14, 2, 2, '#ebf6f7');
+      px(-4, -12, 1, 1, '#6b5d52'); px(2, -12, 1, 1, '#6b5d52');
+    } else if (style === 2) {
+      px(-6, -17, 12, 3, pal.hair); px(-5, -16, 2, 5, pal.hair); px(3, -16, 2, 5, pal.hair);
+      px(-4, -12, 1, 1, '#58c7ef'); px(2, -12, 1, 1, '#58c7ef'); px(-6, -16, 12, 2, '#ecdfb2');
+    } else if (style === 3) {
+      px(-5, -17, 10, 3, pal.hair); px(-5, -16, 2, 5, pal.hair); px(3, -16, 2, 5, pal.hair);
+      px(-4, -12, 1, 1, '#4c3028'); px(2, -12, 1, 1, '#4c3028'); px(-2, -9, 4, 1, '#653d31');
+    } else if (style === 4) {
+      px(-6, -17, 12, 4, pal.hair); px(-6, -16, 3, 3, pal.hair); px(3, -16, 3, 3, pal.hair);
+      px(-4, -12, 1, 1, '#66c35f'); px(2, -12, 1, 1, '#66c35f'); px(-1, -9, 3, 1, '#b85e72');
+    } else if (style === 5) {
+      px(-5, -17, 10, 4, pal.hair); px(-6, -14, 2, 5, pal.hair); px(4, -14, 2, 5, pal.hair);
+      px(-4, -12, 1, 1, '#68b9dd'); px(2, -12, 1, 1, '#68b9dd'); px(-1, -9, 3, 1, '#b86c70');
+    } else if (style === 6) {
+      px(-5, -18, 10, 5, pal.hair); px(-6, -16, 2, 8, pal.hair); px(4, -16, 2, 8, pal.hair);
+      px(-4, -12, 1, 1, '#49bde5'); px(2, -12, 1, 1, '#49bde5'); px(-1, -9, 3, 1, '#b45a82');
+    } else {
+      px(-5, -17, 10, 4, pal.hair); px(-6, -15, 2, 6, pal.hair); px(4, -15, 2, 6, pal.hair);
+      px(-4, -12, 1, 1, '#58b765'); px(2, -12, 1, 1, '#58b765'); px(-1, -9, 3, 1, '#b87c67');
+    }
+
+    ctx.restore();
+    ctx.font = '8px sans-serif'; ctx.textAlign = 'center';
+    ctx.fillText(v.icon || '🧒', v.x, v.y - 23 - bob);
+  }
+
   function drawVisitors() {
     visitors.filter(v => v.room === state.room).forEach((v, idx) => {
       if (v.role === 'senior') {
@@ -3294,6 +3376,10 @@
           elderStyle: v.elderStyle ?? v.variant ?? v.seniorStyle ?? (idx % 3)
         });
         drawSeniorVisitor(visitorWithStyle);
+        return;
+      }
+      if (v.role === 'school') {
+        drawSchoolStudent(v);
         return;
       }
       const bob = Math.sin(v.phase) * 1.2;
@@ -4248,7 +4334,7 @@
     const rb = getRoomInnerBounds(vRoom);
     const usable = Math.max(80, (rb.right - rb.left) - 36);
     for (let i = 0; i < shown; i++) {
-      const variant = type === 'senior' ? (i % 3) : null;
+      const variant = type === 'senior' ? (i % 3) : (type === 'school' ? (i % 8) : null);
       const paletteCount = type === 'senior' ? SENIOR_PALETTES[variant].length : 1;
       const paletteIdx = type === 'senior' ? randInt(0, paletteCount - 1) : 0;
       const spawnX = clamp(Math.round(rb.left + 18 + ((i + 0.5) / shown) * usable + rand(-7, 7)), rb.left + 14, rb.right - 14);
