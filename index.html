@@ -4735,8 +4735,18 @@
           return;
         }
         if ((s.mode==='explore' || s.mode==='gather') && s.pathIndex>=s.path.length) {
-          if(s.mode==='explore' && s.targetRoom && s.room===s.targetRoom){s.target=null;s.targetRoom=null;s.wait=rand(1.2,3.8);return;}
-          if(s.mode==='explore' && !s.targetRoom){const b=getRoomInnerBounds(s.room), spot=findVisitorSpot(s.room);setStudentTarget(s,spot);return;}
+          if(s.mode==='explore' && s.targetRoom && s.room===s.targetRoom){
+            const b=getRoomInnerBounds(s.room);
+            const spot=findVisitorSpot(s.room);
+            setStudentTarget(s,spot);
+            s.wait=0;
+            s.stuckTime=0;
+            return;
+          }
+          if(s.mode==='explore' && !s.targetRoom){
+            chooseIndependentStudentDestination(s);
+            return;
+          }
           const nextRoom=s.routeRooms[s.routeIndex+1];
           if(nextRoom){
             const door=(ROOMS[s.room].doors||[]).find(d=>d.to===nextRoom);
@@ -4748,7 +4758,19 @@
           else {const b=getRoomInnerBounds(s.room);setStudentTarget(s,{x:rand(b.left+12,b.right-12),y:rand(b.top+12,b.bottom-12)});return;}
         }
         if(s.wait>0){s.wait=Math.max(0,s.wait-dt);return;}
-        if(!s.path.length && s.mode==='explore' && s.targetRoom===s.room){const b=getRoomInnerBounds(s.room);setStudentTarget(s,{x:rand(b.left+12,b.right-12),y:rand(b.top+12,b.bottom-12)});}
+        if(!s.path.length && s.mode==='explore'){
+          if(s.targetRoom===s.room){
+            const spot=findVisitorSpot(s.room);
+            setStudentTarget(s,spot);
+          }else if(s.targetRoom){
+            // The next route segment may be to another room.  Rebuild the door
+            // route instead of waiting or clearing the destination.
+            s._doorTarget=null;
+            s.pathIndex=0;
+          }else{
+            chooseIndependentStudentDestination(s);
+          }
+        }
         const p=s.path[s.pathIndex];
         if(p){
           let dx=p.x-s.x,dy=p.y-s.y,d=Math.hypot(dx,dy);
@@ -4787,6 +4809,18 @@
             s.lastX=s.x;s.lastY=s.y;
             if(s.stuckTime>2.8 || (s.room==='front_garden' && Math.hypot(s.x-(bus.x+82),s.y-(bus.y+25))<18)){
               recalibrateStudent(s);
+              // If recalculation starts in front_garden, force the route through
+              // the nearest real door rather than allowing the student to orbit
+              // the disembark point or stand on the sidewalk.
+              if(s.room==='front_garden'){
+                const liveDoors=(ROOMS.front_garden.doors||[]).filter(d=>ROOMS[d.to]);
+                if(liveDoors.length){
+                  const door=liveDoors[(s.exploreChoice||0)%liveDoors.length];
+                  s.targetRoom=door.to;
+                  s.routeRooms=studentRoomRoute('front_garden',door.to);
+                  s.routeIndex=0;s._doorTarget=null;s.path=[];s.pathIndex=0;s.wait=0;
+                }
+              }
             }
           }
         }
