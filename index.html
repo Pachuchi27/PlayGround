@@ -3627,8 +3627,20 @@
           if (v.x >= 22 && v.x <= W - 22) resolveGroundCollisions(v, v.room);
         }
         if (v.schoolLeader) {
+          if (v.room === 'front_garden' && v.y <= 34 && v.x >= 112 && v.x <= 128) {
+            group.members.forEach(member => {
+              member.room = 'living';
+              member.x = 192;
+              member.y = 206;
+            });
+            v.tx = 192;
+            v.ty = 206;
+            group.stage = 'inside_living';
+            showToast('🏫 La clase cruzó la entrada frontal y llegó al living.');
+          }
+
           const enteredLiving = v.room === 'living' && group.members.every(member =>
-            member.x >= 28 && member.x <= W - 28 && member.y >= 32 && member.y <= H - 22
+            member.room === 'living' && member.x >= 28 && member.x <= W - 28 && member.y >= 32 && member.y <= H - 22
           );
           if (enteredLiving) {
             group.released = true;
@@ -4158,19 +4170,20 @@
 
   function spawnVisitors(type, count) {
     const isSchool = type === 'school';
-    const room = isSchool || state.room === 'alley' || state.room === 'cemetery' ? 'living' : state.room;
+    const room = isSchool ? 'front_garden' : (state.room === 'alley' || state.room === 'cemetery' ? 'living' : state.room);
     const studentCount = isSchool ? Math.min(count, 7) : Math.min(count, 8);
     const shown = isSchool ? studentCount + 1 : studentCount;
     const group = isSchool ? {
-      direction: Math.random() < 0.5 ? 1 : -1,
+      direction: 1,
       trail: [],
       members: [],
-      maxTrailLength: studentCount * 15 + 24
+      maxTrailLength: studentCount * 15 + 24,
+      stage: 'approach_door'
     } : null;
     const roomMinX = room === 'pantry' ? 114 : 24;
     const roomMaxX = room === 'pantry' ? 270 : W - 24;
-    const lineY = randInt(90, 170);
-    const leaderX = group ? (group.direction > 0 ? -10 : W + 10) : 0;
+    const lineY = isSchool ? 206 : randInt(90, 170);
+    const leaderX = group ? 18 : 0;
     if (group) {
       for (let d = group.maxTrailLength; d >= 0; d -= 2) {
         group.trail.push({ x: leaderX - group.direction * d, y: lineY });
@@ -4183,7 +4196,7 @@
       const variant = type === 'senior' ? (i % 3) : null;
       const paletteIdx = type === 'senior' ? (i < 3 ? 0 : randInt(0, 3)) : 0;
       const x = isSchool ? leaderX - group.direction * schoolIndex * 15 : randInt(160, 224);
-      const schoolTarget = isSchool ? findFreeFloorSpot(room, roomMinX + 8, roomMaxX - 8, 48, H - 34) : null;
+      const schoolTarget = isSchool ? { x: 120, y: 24 } : null;
       const visitor = {
         role: type,
         schoolLeader,
