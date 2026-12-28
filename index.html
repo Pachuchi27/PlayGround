@@ -3614,9 +3614,14 @@
       if (v.schoolGroup && !v.schoolGroup.released) {
         const group = v.schoolGroup;
         if (v.schoolLeader) recordSchoolLeaderPath(group, v);
-        const target = v.schoolLeader
-          ? { x: v.tx, y: v.ty }
-          : getSchoolTrailPoint(group.trail, v.schoolIndex * 15);
+        let target;
+
+        if (v.room === 'front_garden') {
+          target = v.schoolLeader ? { x: v.tx, y: v.ty } : getSchoolTrailPoint(group.trail, v.schoolIndex * 15);
+        } else {
+          target = v.schoolLeader ? { x: v.tx, y: v.ty } : getSchoolTrailPoint(group.trail, v.schoolIndex * 15);
+        }
+
         const dx = target.x - v.x, dy = target.y - v.y;
         const distance = Math.hypot(dx, dy);
         if (distance > 1) {
@@ -3626,10 +3631,34 @@
           v.y += dy / distance * step;
           if (v.x >= 22 && v.x <= W - 22) resolveGroundCollisions(v, v.room);
         }
+
         if (v.schoolLeader) {
-          const enteredLiving = v.room === 'living' && group.members.every(member =>
-            member.x >= 28 && member.x <= W - 28 && member.y >= 32 && member.y <= H - 22
-          );
+          if (v.room === 'front_garden' && distance < 8) {
+            if (group.stage === 'approach') {
+              group.stage = 'door';
+              v.tx = 120;
+              v.ty = 24;
+              const entryDoor = ROOMS.front_garden.doors.find(d => d.to === 'living');
+              if (entryDoor) { entryDoor.openAmt = 1; entryDoor.holdTimer = 0.85; }
+            } else if (v.y <= 34) {
+              group.members.forEach(member => {
+                member.room = 'living';
+                member.x = 192;
+                member.y = 206;
+                member.tx = 192;
+                member.ty = 206;
+              });
+              v.room = 'living';
+              v.x = 192;
+              v.y = 206;
+              v.tx = 192;
+              v.ty = 206;
+              group.stage = 'living';
+            }
+          }
+
+          const enteredLiving = v.room === 'living' && group.stage === 'living' &&
+            group.members.every(member => member.room === 'living' && member.y > 150);
           if (enteredLiving) {
             group.released = true;
             group.members.forEach(student => {
@@ -3642,11 +3671,6 @@
             });
             showToast('🏫 La clase llegó al living y ya puede recorrerlo libremente.');
             return true;
-          }
-          if (distance < 6) {
-            const spot = findFreeFloorSpot(v.room, 30, W - 30, 48, H - 34);
-            v.tx = spot.x;
-            v.ty = spot.y;
           }
         }
         return true;
@@ -4158,19 +4182,21 @@
 
   function spawnVisitors(type, count) {
     const isSchool = type === 'school';
-    const room = isSchool || state.room === 'alley' || state.room === 'cemetery' ? 'living' : state.room;
+    const room = isSchool ? 'front_garden' : (state.room === 'alley' || state.room === 'cemetery' ? 'living' : state.room);
     const studentCount = isSchool ? Math.min(count, 7) : Math.min(count, 8);
     const shown = isSchool ? studentCount + 1 : studentCount;
     const group = isSchool ? {
       direction: Math.random() < 0.5 ? 1 : -1,
       trail: [],
       members: [],
-      maxTrailLength: studentCount * 15 + 24
+      maxTrailLength: studentCount * 15 + 24,
+      stage: 'approach',
+      destination: { x: 120, y: 24 }
     } : null;
     const roomMinX = room === 'pantry' ? 114 : 24;
     const roomMaxX = room === 'pantry' ? 270 : W - 24;
-    const lineY = randInt(90, 170);
-    const leaderX = group ? (group.direction > 0 ? -10 : W + 10) : 0;
+    const lineY = 214;
+    const leaderX = group ? (group.direction > 0 ? -18 : W + 18) : 0;
     if (group) {
       for (let d = group.maxTrailLength; d >= 0; d -= 2) {
         group.trail.push({ x: leaderX - group.direction * d, y: lineY });
@@ -4198,8 +4224,8 @@
         heartCooldown: 0,
         room,
         x, y: isSchool ? lineY : 205,
-        tx: isSchool ? schoolTarget.x : randInt(50, 330),
-        ty: isSchool ? schoolTarget.y : randInt(60, 180),
+        tx: isSchool ? (group.direction > 0 ? 120 : 264) : randInt(50, 330),
+        ty: isSchool ? 214 : randInt(60, 180),
         speed: type === 'senior' ? 14 : (isSchool ? (schoolLeader ? 28 : 38) : 24),
         shirt: schoolLeader ? '#df8c4f' : (type === 'school' ? '#4da6ff' : (type === 'helper' ? '#6bd18a' : '#c99ef5')),
         hair: type === 'senior' ? '#e6e6e6' : '#3a2b22',
