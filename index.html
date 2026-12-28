@@ -4693,13 +4693,15 @@
       if (!s.active && bus.stepWait <= 0) {
         // Release one child at a time from the bus, then walk to the house
         // entrance and take a vertically stacked place on the front path.
-        s.active=true; s.mode='disembark'; s.disembarkStage='entrance'; s.room='front_garden';
+        s.active=true; s.mode='disembark'; s.room='front_garden';
         s.x=bus.x+82; s.y=bus.y+25;
         s.tx=s.x; s.ty=s.y;
         s.path=[]; s.pathIndex=0;
       }
       if (s.active && s.mode==='disembark') {
-        const destination = { x:120, y:166 - s.groupSlot * 15 };
+        // La cola comienza junto a la puerta (x=120, y=56) y desciende hacia
+        // el lateral del autobús, de modo que nunca crezca de abajo hacia arriba.
+        const destination = { x:120, y:56 + s.groupSlot * 15 };
         const dx=destination.x-s.x, dy=destination.y-s.y;
         const d=Math.hypot(dx,dy), step=58*dt;
         if (d<=step+0.5) {
@@ -4707,7 +4709,7 @@
           s.mode='formed';
           s.tx=s.x; s.ty=s.y;
           bus.activeIndex++;
-          bus.stepWait=1;
+          bus.stepWait=0.45;
         } else if (d>0) {
           s.x+=dx/d*step; s.y+=dy/d*step;
           s.facing=dx<0?-1:1;
