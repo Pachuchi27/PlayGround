@@ -4494,28 +4494,89 @@
     checkAchievements();
   }
 
+  function createSchoolStudent(index) {
+    return {
+      id: `school-${Date.now()}-${index}-${Math.random().toString(36).slice(2, 7)}`,
+      variant: index % STUDENT_PALETTES.length,
+      room: 'front_garden', x: 0, y: 0, tx: 0, ty: 0,
+      active: false, phase: rand(0, 6), facing: 1,
+      mode: 'bus', targetRoom: null, routeRooms: [], routeIndex: 0,
+      path: [], pathIndex: 0, target: null, wait: 0, groupSlot: index
+    };
+  }
+
+  function studentRoomRoute(from, to) {
+    const queue = [[from]], seen = new Set([from]);
+    while (queue.length) {
+      const route = queue.shift(), room = route[route.length - 1];
+      if (room === to) return route;
+      ((ROOMS[room] && ROOMS[room].doors) || []).forEach(door => {
+        if (!seen.has(door.to)) { seen.add(door.to); queue.push(route.concat(door.to)); }
+      });
+    }
+    return [from];
+  }
+
+  function studentSafePoint(room, x, y) {
+    const b = getRoomInnerBounds(room);
+    x = clamp(x, b.left + 8, b.right - 8); y = clamp(y, b.top + 8, b.bottom - 8);
+    const cols = getRoomColliders(room);
+    if (!cols.some(c => isPointInCollider(x, y, c, 8))) return { x, y };
+    return findFreeFloorSpot(room, b.left + 8, b.right - 8, b.top + 8, b.bottom - 8);
+  }
+
+  function buildStudentPath(room, from, to) {
+    const cell = 12, b = getRoomInnerBounds(room);
+    const cols = getRoomColliders(room);
+    const safeGoal = studentSafePoint(room, to.x, to.y);
+    const gx = Math.round((safeGoal.x - b.left) / cell), gy = Math.round((safeGoal.y - b.top) / cell);
+    const sx = Math.round((from.x - b.left) / cell), sy = Math.round((from.y - b.top) / cell);
+    const maxX = Math.floor((b.right - b.left) / cell), maxY = Math.floor((b.bottom - b.top) / cell);
+    const key = (x, y) => `${x},${y}`;
+    const point = (x, y) => ({ x: clamp(b.left + x * cell, b.left + 6, b.right - 6), y: clamp(b.top + y * cell, b.top + 6, b.bottom - 6) });
+    const walkable = (x, y) => {
+      if (x < 0 || y < 0 || x > maxX || y > maxY) return false;
+      const p = point(x, y);
+      return !cols.some(c => isPointInCollider(p.x, p.y, c, 7));
+    };
+    const start = walkable(sx, sy) ? { x:sx, y:sy } : (() => {
+      for (let r=1;r<5;r++) for(let dy=-r;dy<=r;dy++) for(let dx=-r;dx<=r;dx++) if(Math.abs(dx)+Math.abs(dy)===r && walkable(sx+dx,sy+dy)) return {x:sx+dx,y:sy+dy};
+      return {x:sx,y:sy};
+    })();
+    const q = [start], came = new Map([[key(start.x,start.y), null]]), dirs = [[1,0],[-1,0],[0,1],[0,-1]];
+    let found = null;
+    for (let head=0; head<q.length && head<1600; head++) {
+      const p = q[head];
+      if (Math.abs(p.x-gx)+Math.abs(p.y-gy) <= 1) { found = p; break; }
+      dirs.forEach(([dx,dy]) => { const nx=p.x+dx, ny=p.y+dy, k=key(nx,ny); if(walkable(nx,ny)&&!came.has(k)){came.set(k,key(p.x,p.y));q.push({x:nx,y:ny});} });
+    }
+    if (!found) return [];
+    const reversed = [];
+    let at = key(found.x, found.y);
+    while (at) { const [x,y] = at.split(',').map(Number); reversed.push(point(x,y)); at = came.get(at); }
+    return reversed.reverse().slice(1);
+  }
+
+  function schoolBusQueueSlot(student) {
+    const col = student.groupSlot % 2, row = Math.floor(student.groupSlot / 2);
+    return { x: 190 + col * 18, y: 145 + row * 20 };
+  }
+
+  function setStudentTarget(student, target) {
+    student.target = studentSafePoint(student.room, target.x, target.y);
+    student.path = buildStudentPath(student.room, student, student.target);
+    student.pathIndex = 0;
+    student.tx = student.target.x; student.ty = student.target.y;
+  }
+
   function startSchoolBus(count) {
     const groupSize = Math.max(1, Math.min(Math.floor(Number(count) || 1), 8));
-    if (schoolBus) {
-      schoolBusQueue.push(groupSize);
-      return;
-    }
+    if (schoolBus) { schoolBusQueue.push(groupSize); return; }
     schoolBus = {
       x: W + 112, y: 192, phase: 'arriving', doorOpen: false,
       wheelPhase: 0, suspension: 0, clock: 0, activeIndex: 0, stepWait: 0,
-      dueDay: null, smokeTimer: 0, smoke: [],
-      students: Array.from({ length: groupSize }, (_, i) => ({
-        variant: i % STUDENT_PALETTES.length,
-        x: 0, y: 0,
-        tx: 0, ty: 0,
-        active: false,
-        done: false,
-        emerged: false,
-        phase: rand(0, 6),
-        disembarkDelay: i * 0.42,
-        enteringDelay: i * 0.22,
-        groupSlot: i
-      }))
+      dueDay: null, smokeTimer: 0, smoke: [], departureDay: null,
+      students: Array.from({ length: groupSize }, (_, i) => createSchoolStudent(i))
     };
   }
 
@@ -4524,142 +4585,105 @@
     if (!bus) return;
     bus.wheelPhase += dt * (bus.phase === 'arriving' || bus.phase === 'departing' ? 13 : 0.8);
     bus.suspension = Math.sin(bus.wheelPhase * 0.45) * (bus.phase === 'arriving' || bus.phase === 'departing' ? 1.2 : 0.35);
-    bus.smoke = bus.smoke.filter(p => {
-      p.x += p.vx * dt; p.y += p.vy * dt; p.life -= dt;
-      return p.life > 0;
-    });
+    bus.smoke = bus.smoke.filter(p => { p.x += p.vx * dt; p.y += p.vy * dt; p.life -= dt; return p.life > 0; });
     if (bus.phase === 'arriving' || bus.phase === 'departing') {
       bus.smokeTimer -= dt;
-      if (bus.smokeTimer <= 0) {
-        bus.smokeTimer = 0.16;
-        bus.smoke.push({ x: bus.x + 105, y: bus.y + 17, vx: rand(8, 18), vy: rand(-9, -3), life: rand(0.35, 0.65), size: randInt(2, 4) });
-      }
+      if (bus.smokeTimer <= 0) { bus.smokeTimer = 0.16; bus.smoke.push({ x:bus.x+105,y:bus.y+17,vx:rand(8,18),vy:rand(-9,-3),life:rand(0.35,0.65),size:randInt(2,4) }); }
     }
-
     if (bus.phase === 'arriving') {
       bus.x = Math.max(72, bus.x - 104 * dt);
-      if (bus.x <= 72) {
-        bus.x = 72; bus.phase = 'unloading'; bus.doorOpen = true;
-        bus.activeIndex = 0; bus.stepWait = 0.45; bus.clock = 0;
-        const doorX = bus.x + 83, doorY = 214;
-        bus.students.forEach((student, i) => {
-          student.active = true;
-          student.x = doorX + ((i % 4) - 1.5) * 7;
-          student.y = doorY + Math.floor(i / 4) * 8;
-          student.tx = student.x;
-          student.ty = student.y;
-        });
-      }
+      if (bus.x <= 72) { bus.x=72; bus.phase='unloading'; bus.doorOpen=true; bus.activeIndex=0; bus.stepWait=0.25; }
       return;
     }
-
     if (bus.phase === 'unloading') {
-      bus.clock += dt;
       bus.stepWait = Math.max(0, bus.stepWait - dt);
-      // El grupo ya está visible junto a la puerta; cada estudiante sale en una secuencia breve.
-      bus.students.forEach((student, i) => {
-        student.phase = (student.phase || 0) + dt * 9;
-        if (bus.clock >= student.disembarkDelay && !student.emerged) {
-          student.emerged = true;
-          student.done = false;
-
-          const row = i % 4;
-          const lane = Math.floor(i / 4);
-          student.tx = 102 + row * 12;
-          student.ty = 54 + lane * 12;
-        }
-
-        if (!student.emerged) return;
-        if (!student.done) {
-          const dx = student.tx - student.x, dy = student.ty - student.y;
-          const distance = Math.hypot(dx, dy);
-          if (distance <= 38 * dt) {
-            student.x = student.tx;
-            student.y = student.ty;
-            student.done = true;
-          } else {
-            student.x += dx / distance * 34 * dt;
-            student.y += dy / distance * 34 * dt;
-          }
-        }
-      });
-
-      bus.activeIndex = bus.students.filter(s => s.done).length;
-      if (bus.activeIndex >= bus.students.length && bus.stepWait <= 0) {
-        bus.phase = 'entering';
-        bus.activeIndex = 0;
-        bus.clock = 0;
-        bus.students.forEach(student => { student.entering = false; });
+      const s = bus.students[bus.activeIndex];
+      if (!s) { bus.phase='exploring'; bus.doorOpen=false; bus.dueDay=nowDay+1; return; }
+      s.phase += dt * 9;
+      if (!s.active && bus.stepWait <= 0) {
+        s.active=true; s.mode='disembark'; s.room='front_garden'; s.x=bus.x+82; s.y=bus.y+25;
+        s.tx=bus.x+108; s.ty=bus.y+38; s.path=[{x:s.tx,y:s.ty}]; s.pathIndex=0;
+      }
+      if (s.active && s.mode==='disembark') {
+        const p=s.path[s.pathIndex], dx=p.x-s.x, dy=p.y-s.y, d=Math.hypot(dx,dy), step=34*dt;
+        if (d<=step) { s.x=p.x; s.y=p.y; s.mode='explore'; s.wait=0; bus.activeIndex++; bus.stepWait=0.46; }
+        else if (d>0) { s.x+=dx/d*step; s.y+=dy/d*step; s.facing=dx<0?-1:1; }
       }
       return;
     }
-
-    if (bus.phase === 'entering') {
-      bus.clock += dt;
-
-      bus.students.forEach(student => {
-        if (!student.done || !student.active) return;
-        student.phase = (student.phase || 0) + dt * 8;
-        if (!student.entering) {
-          if (bus.clock < student.enteringDelay) return;
-          student.entering = true;
-          student.tx = 120;
-          student.ty = 34;
+    if (bus.phase === 'exploring' || bus.phase === 'gathering' || bus.phase === 'boarding') {
+      if (bus.phase === 'exploring' && nowDay >= bus.dueDay) {
+        bus.phase='gathering'; bus.doorOpen=true; bus.activeIndex=0;
+        bus.students.forEach(s => { s.mode='gather'; s.targetRoom='front_garden'; s.routeRooms=studentRoomRoute(s.room,'front_garden'); s.routeIndex=0; s.path=[]; s.pathIndex=0; });
+      }
+      const active = bus.students.filter(s=>s.active);
+      active.forEach(s => {
+        s.phase += dt*8;
+        if (s.mode==='explore' && !s.target && s.wait<=0) {
+          const destinations=Object.keys(ROOMS).filter(r=>r!=='alley'&&r!=='cemetery');
+          s.targetRoom=destinations[randInt(0,destinations.length-1)];
+          s.routeRooms=studentRoomRoute(s.room,s.targetRoom); s.routeIndex=0; s.path=[]; s.pathIndex=0;
         }
-        const dx = student.tx - student.x, dy = student.ty - student.y;
-        const distance = Math.hypot(dx, dy);
-        if (distance <= 34 * dt) {
-          student.x = student.tx;
-          student.y = student.ty;
-          student.active = false;
-        } else {
-          student.x += dx / distance * 34 * dt;
-          student.y += dy / distance * 34 * dt;
+        if (bus.phase==='gathering' && s.room==='front_garden' && s.mode==='queue') return;
+        if (s.mode==='board') {
+          const door={x:bus.x+82,y:bus.y+24};
+          const dx=door.x-s.x,dy=door.y-s.y,d=Math.hypot(dx,dy),step=38*dt;
+          if(d<=step){s.x=door.x;s.y=door.y;s.active=false;s.mode='boarded';bus.activeIndex++;bus.stepWait=0.38;}
+          else if(d>0){s.x+=dx/d*step;s.y+=dy/d*step;s.facing=dx<0?-1:1;}
+          return;
+        }
+        if (s.mode==='queue') {
+          const slot=schoolBusQueueSlot(s);
+          if(!s.target || Math.hypot(s.target.x-slot.x,s.target.y-slot.y)>2) setStudentTarget(s,slot);
+        } else if (s.mode==='gather' && !s.routeRooms.length) {
+          s.routeRooms=studentRoomRoute(s.room,'front_garden'); s.routeIndex=0;
+        }
+        if (s.mode==='gather' && s.room==='front_garden' && s.routeIndex>=s.routeRooms.length-1) {
+          s.mode='queue'; setStudentTarget(s,schoolBusQueueSlot(s));
+          return;
+        }
+        if ((s.mode==='explore' || s.mode==='gather') && s.pathIndex>=s.path.length) {
+          if(s.mode==='explore' && s.targetRoom && s.room===s.targetRoom){s.target=null;s.targetRoom=null;s.wait=rand(1.2,3.8);return;}
+          if(s.mode==='explore' && !s.targetRoom){const b=getRoomInnerBounds(s.room), spot=findVisitorSpot(s.room);setStudentTarget(s,spot);return;}
+          const nextRoom=s.routeRooms[s.routeIndex+1];
+          if(nextRoom){
+            const door=(ROOMS[s.room].doors||[]).find(d=>d.to===nextRoom);
+            if(door){
+              if(!s._doorTarget){s._doorTarget=studentSafePoint(s.room,door.x,door.y);setStudentTarget(s,s._doorTarget);return;}
+              if(Math.hypot(s.x-s._doorTarget.x,s.y-s._doorTarget.y)<9){s.room=nextRoom;s.x=door.tx;s.y=door.ty;s.routeIndex++;s._doorTarget=null;s.path=[];s.pathIndex=0;}
+            }
+          } else if(s.mode==='gather'){s.mode='queue';setStudentTarget(s,schoolBusQueueSlot(s));return;}
+          else {const b=getRoomInnerBounds(s.room);setStudentTarget(s,{x:rand(b.left+12,b.right-12),y:rand(b.top+12,b.bottom-12)});return;}
+        }
+        if(s.wait>0){s.wait=Math.max(0,s.wait-dt);return;}
+        if(!s.path.length && s.mode==='explore' && s.targetRoom===s.room){const b=getRoomInnerBounds(s.room);setStudentTarget(s,{x:rand(b.left+12,b.right-12),y:rand(b.top+12,b.bottom-12)});}
+        const p=s.path[s.pathIndex];
+        if(p){
+          let dx=p.x-s.x,dy=p.y-s.y,d=Math.hypot(dx,dy);
+          active.forEach(o=>{if(o===s||o.room!==s.room)return;const ox=s.x-o.x,oy=s.y-o.y,od=Math.hypot(ox,oy);if(od>0&&od<15){dx+=ox/od*(15-od)*0.9;dy+=oy/od*(15-od)*0.9;}});
+          const mag=Math.hypot(dx,dy), step=(s.mode==='queue'?34:27)*dt;
+          if(d<=step+1){s.x=p.x;s.y=p.y;s.pathIndex++;if(s.pathIndex>=s.path.length){s.path=[];s.pathIndex=0;if(s.mode==='queue')s.mode='queue';else if(s.mode==='explore'){s.target=null;s.targetRoom=null;s.wait=rand(1,3);}}}
+          else if(mag>0){const nx=s.x+dx/mag*step,ny=s.y+dy/mag*step;if(!getRoomColliders(s.room).some(c=>isPointInCollider(nx,ny,c,7))){s.x=nx;s.y=ny;}else{s.path=[];s.pathIndex=0;}}
+          if(Math.abs(dx)>0.2)s.facing=dx<0?-1:1;
         }
       });
-
-      bus.activeIndex = bus.students.filter(s => !s.active).length;
-      if (bus.activeIndex >= bus.students.length) {
-        bus.phase = 'parked';
-        bus.doorOpen = false;
-        bus.dueDay = nowDay + 1;
-        showToast('🚌 El autobús escolar permanecerá estacionado por el día completo.');
+      if (bus.phase==='gathering' && bus.students.every(s=> {
+        const slot = s.target;
+        return s.active && s.mode==='queue' && s.pathIndex>=s.path.length && slot && Math.hypot(s.x-slot.x,s.y-slot.y)<=7;
+      })) {
+        bus.phase='boarding'; bus.activeIndex=0; bus.stepWait=0.45;
+      }
+      if(bus.phase==='boarding'){
+        bus.stepWait=Math.max(0,bus.stepWait-dt);
+        const s=bus.students.find(st=>st.active && st.mode==='queue');
+        if(s && bus.stepWait<=0){s.mode='board';bus.stepWait=0;}
+        if(bus.students.every(st=>!st.active)){bus.phase='departing';bus.doorOpen=true;}
       }
       return;
     }
-
-    if (bus.phase === 'loading') {
-      bus.stepWait = Math.max(0, bus.stepWait - dt);
-      const student = bus.students[bus.activeIndex];
-      if (student && bus.stepWait <= 0) {
-        if (!student.active) {
-          student.active = true;
-          student.done = false;
-          student.x = bus.x + 83;
-          student.y = 214;
-        }
-        bus.activeIndex++;
-        bus.stepWait = 0.42;
-      }
-      if (bus.activeIndex >= bus.students.length && bus.stepWait <= 0) bus.phase = 'departing';
-      return;
-    }
-
-    if (bus.phase === 'parked' && nowDay >= bus.dueDay) {
-      bus.phase = 'loading'; bus.doorOpen = true;
-      bus.activeIndex = 0; bus.stepWait = 0.5;
-      bus.students.forEach(s => {
-        s.done = false;
-        s.active = false;
-        s.tx = s.x;
-        s.ty = s.y;
-      });
-    } else if (bus.phase === 'departing') {
-      bus.x -= 116 * dt;
-      if (bus.x < -120) {
-        schoolBus = null;
-        if (schoolBusQueue.length) startSchoolBus(schoolBusQueue.shift());
-      }
+    if (bus.phase==='departing') {
+      bus.x-=116*dt;
+      if(bus.x < -120){schoolBus=null;if(schoolBusQueue.length)startSchoolBus(schoolBusQueue.shift());}
     }
   }
 
@@ -4715,8 +4739,8 @@
     ctx.restore();
 
     bus.students.forEach(s => {
-      if (!s.active) return;
-      drawSchoolStudent({ x:s.x, y:s.y, tx:s.x + (bus.phase === 'unloading' ? -4 : 4), ty:s.y, facing:bus.phase === 'unloading' ? -1 : 1, variant:s.variant, phase:s.phase || 0 });
+      if (!s.active || s.room !== 'front_garden') return;
+      drawSchoolStudent({ x:s.x, y:s.y, tx:s.tx || s.x, ty:s.ty || s.y, facing:s.facing || 1, variant:s.variant, phase:s.phase || 0 });
     });
   }
 
@@ -5615,6 +5639,15 @@
     drawRoom(state.room);
     drawVisitors();
     if (state.room === 'front_garden') drawSchoolBus();
+    if (schoolBus) {
+      schoolBus.students
+        .filter(s => s.active && s.room === state.room)
+        .sort((a, b) => a.y - b.y)
+        .forEach(s => drawSchoolStudent({
+          x:s.x, y:s.y, tx:s.tx || s.x, ty:s.ty || s.y,
+          facing:s.facing || 1, variant:s.variant, phase:s.phase || 0
+        }));
+    }
     const catsHere = getActiveCatsInRoom().slice().sort((a, b) => a.y - b.y);
     catsHere.forEach(c => drawCatSprite(ctx, c, c.x, c.y, 1));
     drawParticles();
