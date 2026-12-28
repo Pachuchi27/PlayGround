@@ -3641,19 +3641,20 @@
               const entryDoor = ROOMS.front_garden.doors.find(d => d.to === 'living');
               if (entryDoor) { entryDoor.openAmt = 1; entryDoor.holdTimer = 0.85; }
             } else if (v.y <= 34) {
-              group.members.forEach(member => {
-                member.room = 'living';
-                member.x = 192;
-                member.y = 206;
-                member.tx = 192;
-                member.ty = 206;
-              });
               v.room = 'living';
               v.x = 192;
               v.y = 206;
               v.tx = 192;
               v.ty = 206;
               group.stage = 'living';
+              group.members.forEach((member, index) => {
+                if (member.schoolLeader) return;
+                member.room = 'living';
+                member.x = 192 + ((index - 1) % 3 - 1) * 18;
+                member.y = 206 + Math.floor((index - 1) / 3) * 16;
+                member.tx = member.x;
+                member.ty = member.y;
+              });
             }
           }
 
@@ -4457,6 +4458,8 @@
 
   function moveStudentAlongRoute(student, dtReal) {
     if (!student.route || student.routeIndex >= student.route.length) {
+      student.route = null;
+      student.routeIndex = 0;
       const spot = findFreeFloorSpot(student.room, 36, W - 36, 48, H - 34);
       student.tx = spot.x;
       student.ty = spot.y;
@@ -4482,7 +4485,11 @@
       const occupants = (ROOMS[student.room].doors || []).filter(d => d.to === step.doorTo).length;
       if (countRoomOccupants(student.room, student.schoolIdentity) > 5 && occupants > 0) {
         student.routeStall = (student.routeStall || 0) + dtReal;
-        if (student.routeStall > 2) student.routeIndex = Math.max(0, student.routeIndex - 1);
+        if (student.routeStall > 2) {
+          student.routeStall = 0;
+          student.routeIndex = 0;
+          student.route = null;
+        }
         return true;
       }
       student.routeStall = 0;
