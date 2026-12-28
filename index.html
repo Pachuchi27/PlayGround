@@ -4198,8 +4198,8 @@
     for (let i = 0; i < shown; i++) {
       schoolBus.students.push({
         index:i, entered:false, boarded:false, room:'front_garden',
-        x:schoolBus.x - 8, y:schoolBus.y + 29,
-        tx:schoolBus.x - 8, ty:schoolBus.y + 29,
+        x:schoolBus.x + 2, y:schoolBus.y + 29,
+        tx:schoolBus.x + 2, ty:schoolBus.y + 29,
         shirt:['#4da6ff','#ff7587','#65c49a','#ffd166','#9b87f5'][i % 5],
         hair:['#3a2b22','#6b3d2b','#1e1e22','#d49a67'][i % 4],
         phase:rand(0,6), facing:-1, stepTimer:i * 0.42
@@ -4229,11 +4229,14 @@
     schoolBus.elapsed += dtGameSec;
 
     if (schoolBus.phase === 'arriving') {
-      if (schoolBus.x > 278) {
+      // Punto marcado por el usuario: lado derecho de la calle, frente a la entrada.
+      const stopX = 222;
+      if (schoolBus.x > stopX) {
         schoolBus.x -= 34 * dtReal;
+        if (schoolBus.x < stopX) schoolBus.x = stopX;
         if (Math.sin(performance.now() * 0.012) > 0.95) playSfx(110, 0.02, 'sawtooth', 0.008);
       } else {
-        schoolBus.x = 278; schoolBus.phase = 'opening'; schoolBus.phaseTimer = 0.8;
+        schoolBus.x = stopX; schoolBus.phase = 'opening'; schoolBus.phaseTimer = 0.8;
       }
     } else if (schoolBus.phase === 'opening') {
       schoolBus.doorOpen = Math.min(1, schoolBus.doorOpen + dtReal * 1.8);
@@ -4243,16 +4246,28 @@
       schoolBus.phaseTimer -= dtReal;
       if (schoolBus.phaseTimer <= 0 && schoolBus.nextStudent < schoolBus.students.length) {
         const s = schoolBus.students[schoolBus.nextStudent++];
-        // Escalón derecho real de la puerta trasera del bus.
-        s.room = 'front_garden'; s.x = schoolBus.x - 8; s.y = schoolBus.y + 29;
+        // Al salir aparece dentro de la puerta central y baja por los escalones.
+        s.room = 'front_garden'; s.x = schoolBus.x + 2; s.y = schoolBus.y + 20;
+        s.disembarkStep = 0;
+        // Ritmo realista: un alumno sale cada 0.75 segundos.
+        schoolBus.phaseTimer = 0.75;
       }
       let allEntered = schoolBus.nextStudent >= schoolBus.students.length;
       schoolBus.students.forEach((s, i) => {
         if (!s.entered) {
           if (i < schoolBus.nextStudent) {
-            if (moveSchoolStudent(s, dtReal, i % 2 === 0 ? 120 : 136, 82 + i * 4, 27)) {
-              s.entered = true;
-              s.phaseTimer = rand(0.2, 1.2);
+            const doorX = schoolBus.x + 2;
+            const doorY = schoolBus.y + 20;
+            if ((s.disembarkStep || 0) === 0) {
+              if (moveSchoolStudent(s, dtReal, doorX, doorY + 7, 18)) s.disembarkStep = 1;
+            } else if (s.disembarkStep === 1) {
+              if (moveSchoolStudent(s, dtReal, doorX - 18, 248, 24)) s.disembarkStep = 2;
+            } else {
+              const spread = i % 2 === 0 ? 112 : 128;
+              if (moveSchoolStudent(s, dtReal, spread, 82 + i * 4, 27)) {
+                s.entered = true;
+                s.phaseTimer = rand(0.8, 1.5);
+              }
             }
           } else allEntered = false;
         } else {
@@ -4303,12 +4318,12 @@
       if (schoolBus.phaseTimer <= 0 && schoolBus.nextStudent < schoolBus.students.length) {
         const s = schoolBus.students[schoolBus.nextStudent++];
         s.boarded = false;
-        s.tx = schoolBus.x - 8; s.ty = schoolBus.y + 29;
+        s.tx = schoolBus.x + 2; s.ty = schoolBus.y + 29;
       }
       let allBoarded = schoolBus.nextStudent >= schoolBus.students.length;
       schoolBus.students.forEach((s, i) => {
         if (i < schoolBus.nextStudent && !s.boarded) {
-          if (moveSchoolStudent(s, dtReal, schoolBus.x - 8, schoolBus.y + 29, 30)) s.boarded = true;
+          if (moveSchoolStudent(s, dtReal, schoolBus.x + 2, schoolBus.y + 29, 30)) s.boarded = true;
           if (!s.boarded) allBoarded = false;
         } else if (i >= schoolBus.nextStudent) allBoarded = false;
       });
