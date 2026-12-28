@@ -4895,43 +4895,42 @@
     if (bus.phase === 'unloading') {
       bus.stepWait = Math.max(0, bus.stepWait - dt);
 
-      // No line is formed.  Immediately transition into exploration and release
-      // students independently toward the house entrance, just like cats entering
-      // a room through a door.
-      bus.phase='exploring'; bus.doorOpen=false; bus.dueDay=nowDay+1;
+      const next = bus.students.find(s => !s.active);
+      if (next && bus.stepWait <= 0) {
+        next.active=true;
+        next.mode='explore';
+        next.room='front_garden';
+        next.x=bus.x+82;
+        next.y=bus.y+25;
+        next.tx=next.x;
+        next.ty=next.y;
+        next.wait=0;
+        next.interactionMode=null;
+        next.catTargetId=null;
+        next.stuckTime=0;
+        next.lastX=next.x;
+        next.lastY=next.y;
 
-      for (let i=0;i<bus.students.length;i++) {
-        const s=bus.students[i];
-        s.phase += dt * 9;
-        if (!s.active && bus.stepWait <= 0) {
-          s.active=true;
-          s.room='front_garden';
-          s.x=bus.x+82+i*5;
-          s.y=bus.y+25+i*4;
-          s.mode='explore';
-          s.wait=0;
-          s.interactionMode=null;
-          s.catTargetId=null;
-          s.stuckTime=0;
-          s.lastX=s.x;
-          s.lastY=s.y;
-
-          chooseIndependentStudentDestination(s);
-          const door=(ROOMS.front_garden.doors||[]).find(d=>d.to==='living') || (ROOMS.front_garden.doors||[])[0];
-          if (door) {
-            s.routeRooms=studentRoomRoute('front_garden',s.targetRoom);
-            s.routeIndex=0;
-            s._doorTarget=studentSafePoint('front_garden',door.x,door.y);
-            s.path=buildStudentPath('front_garden',s,s._doorTarget);
-            s.pathIndex=0;
-          }
-          bus.stepWait=0.28;
+        chooseIndependentStudentDestination(next);
+        const door=(ROOMS.front_garden.doors||[]).find(d=>d.to==='living') || (ROOMS.front_garden.doors||[])[0];
+        if (door) {
+          next.routeRooms=studentRoomRoute('front_garden',next.targetRoom);
+          next.routeIndex=0;
+          next._doorTarget=studentSafePoint('front_garden',door.x,door.y);
+          next.path=buildStudentPath('front_garden',next,next._doorTarget);
+          next.pathIndex=0;
         }
+        bus.stepWait=0.28;
       }
 
-      // Students released in earlier ticks continue along their own routes below.
-      // They no longer need to become 'formed' or wait for the group.
-      return;
+      // As soon as the first student leaves, each active student is allowed to
+      // enter exploration immediately.  There is no formed-line gate.
+      if (bus.students.some(s => s.active)) {
+        bus.phase='exploring'; bus.doorOpen=false; bus.dueDay=nowDay+1;
+      }
+
+      // The remaining students leave during the following exploration frames.
+      if (bus.phase==='unloading') return;
     }
     if (bus.phase === 'exploring' || bus.phase === 'gathering' || bus.phase === 'boarding') {
       if (bus.phase === 'exploring' && nowDay >= bus.dueDay) {
