@@ -4600,9 +4600,11 @@
     return reversed.reverse().slice(1);
   }
 
-  function schoolBusQueueSlot(student) {
-    const col = student.groupSlot % 2, row = Math.floor(student.groupSlot / 2);
-    return { x: 190 + col * 18, y: 145 + row * 20 };
+  function schoolBusQueueSlot(student, bus = schoolBus, boardingIndex = 0) {
+    // The existing paved strip runs parallel to the parked bus. Queue from its
+    // entrance end toward the left, keeping every student inside the sidewalk.
+    const entranceEndX = bus ? bus.x + 102 : 174;
+    return { x: entranceEndX - (student.groupSlot - boardingIndex) * 16, y: 174 };
   }
 
   function setStudentTarget(student, target) {
