@@ -3614,9 +3614,22 @@
       if (v.schoolGroup && !v.schoolGroup.released) {
         const group = v.schoolGroup;
         if (v.schoolLeader) recordSchoolLeaderPath(group, v);
-        const target = v.schoolLeader
+        let target = v.schoolLeader
           ? { x: v.tx, y: v.ty }
           : getSchoolTrailPoint(group.trail, v.schoolIndex * 15);
+
+        if (!v.schoolLeader && v.entryIndex > group.nextEntryIndex + 1) {
+          const gateWaiter = group.members.find(member => member.entryIndex === group.nextEntryIndex + 1);
+          if (gateWaiter && gateWaiter.room === 'living') {
+            target = getSchoolTrailPoint(group.trail, v.schoolIndex * 15);
+          } else {
+            target = getSchoolTrailPoint(group.trail, v.schoolIndex * 15);
+          }
+        }
+
+        if (!v.schoolLeader && v.entryIndex === group.nextEntryIndex + 1) {
+          target = { x: 120, y: 24 };
+        }
         const dx = target.x - v.x, dy = target.y - v.y;
         const distance = Math.hypot(dx, dy);
         if (distance > 1) {
@@ -3626,16 +3639,27 @@
           v.y += dy / distance * step;
           if (v.x >= 22 && v.x <= W - 22) resolveGroundCollisions(v, v.room);
         }
-        if (!v.schoolLeader && v.room === 'front_garden' && v.y <= 34 && v.x >= 112 && v.x <= 128) {
-          v.room = 'living';
-          v.x = 192;
-          v.y = 206;
-          v.tx = 192 + (v.schoolIndex % 3 - 1) * 18;
-          v.ty = 206 - Math.floor(v.schoolIndex / 3) * 12;
-          return true;
+        if (!v.schoolLeader && v.entryIndex === group.nextEntryIndex + 1 && v.room === 'front_garden') {
+          if (v.y <= 34 && v.x >= 112 && v.x <= 128) {
+            const frontDoor = ROOMS.front_garden.doors.find(d => d.to === 'living');
+            triggerDoorOpen('front_garden', frontDoor, true);
+            v.room = 'living';
+            v.x = 192;
+            v.y = 206;
+            v.tx = 192 + (v.entryIndex % 3 - 1) * 18;
+            v.ty = 206 - Math.floor(v.entryIndex / 3) * 12;
+            group.nextEntryIndex++;
+            return true;
+          }
+          if (dist(v.x, v.y, 120, 24) < 28) {
+            const frontDoor = ROOMS.front_garden.doors.find(d => d.to === 'living');
+            triggerDoorOpen('front_garden', frontDoor, true);
+          }
         }
         if (v.schoolLeader) {
           if (v.room === 'front_garden' && v.y <= 34 && v.x >= 112 && v.x <= 128) {
+            const frontDoor = ROOMS.front_garden.doors.find(d => d.to === 'living');
+            triggerDoorOpen('front_garden', frontDoor, true);
             v.room = 'living';
             v.x = 192;
             v.y = 206;
@@ -4184,7 +4208,9 @@
       trail: [],
       members: [],
       maxTrailLength: studentCount * 15 + 24,
-      stage: 'approach_door'
+      stage: 'approach_door',
+      nextEntryIndex: 0,
+      entryGap: 38
     } : null;
     const roomMinX = room === 'pantry' ? 114 : 24;
     const roomMaxX = room === 'pantry' ? 270 : W - 24;
@@ -4199,6 +4225,7 @@
     for (let i = 0; i < shown; i++) {
       const schoolLeader = isSchool && i === 0;
       const schoolIndex = isSchool ? i : -1;
+      const entryIndex = isSchool ? i : -1;
       const variant = type === 'senior' ? (i % 3) : null;
       const paletteIdx = type === 'senior' ? (i < 3 ? 0 : randInt(0, 3)) : 0;
       const x = isSchool ? leaderX - group.direction * schoolIndex * 15 : randInt(160, 224);
@@ -4207,6 +4234,7 @@
         role: type,
         schoolLeader,
         schoolIndex,
+        entryIndex,
         schoolGroup: group,
         variant,
         paletteIdx,
