@@ -3613,67 +3613,61 @@
       }
       if (v.schoolGroup && !v.schoolGroup.released) {
         const group = v.schoolGroup;
-        if (v.schoolLeader) recordSchoolLeaderPath(group, v);
-        let target;
+        if (group.stage === 'forming') {
+          if (v.schoolLeader) recordSchoolLeaderPath(group, v);
+          const target = v.schoolLeader
+            ? group.destination
+            : getSchoolTrailPoint(group.trail, v.schoolIndex * 15);
+          const dx = target.x - v.x, dy = target.y - v.y;
+          const distance = Math.hypot(dx, dy);
+          if (distance > 1) {
+            const step = Math.min(distance, v.speed * dtReal);
+            v.facing = dx >= 0 ? 1 : -1;
+            v.x += dx / distance * step;
+            v.y += dy / distance * step;
+            if (v.x >= 22 && v.x <= W - 22) resolveGroundCollisions(v, v.room);
+          }
 
-        if (v.room === 'front_garden') {
-          target = v.schoolLeader ? { x: v.tx, y: v.ty } : getSchoolTrailPoint(group.trail, v.schoolIndex * 15);
-        } else {
-          target = v.schoolLeader ? { x: v.tx, y: v.ty } : getSchoolTrailPoint(group.trail, v.schoolIndex * 15);
+          const everyoneFormed = group.members.every(member => member.room === 'front_garden' &&
+            member.x >= 24 && member.x <= W - 24 && member.y >= 32 && member.y <= H - 20);
+          if (v.schoolLeader && everyoneFormed && distance < 8) {
+            group.stage = 'formed';
+            group.formHold = 1.25;
+          }
+          return true;
         }
 
-        const dx = target.x - v.x, dy = target.y - v.y;
-        const distance = Math.hypot(dx, dy);
-        if (distance > 1) {
-          const step = Math.min(distance, v.speed * dtReal);
-          v.facing = dx >= 0 ? 1 : -1;
-          v.x += dx / distance * step;
-          v.y += dy / distance * step;
-          if (v.x >= 22 && v.x <= W - 22) resolveGroundCollisions(v, v.room);
-        }
-
-        if (v.schoolLeader) {
-          if (v.room === 'front_garden' && distance < 8) {
-            if (group.stage === 'approach') {
-              group.stage = 'door';
-              v.tx = 120;
-              v.ty = 24;
-              const entryDoor = ROOMS.front_garden.doors.find(d => d.to === 'living');
-              if (entryDoor) { entryDoor.openAmt = 1; entryDoor.holdTimer = 0.85; }
-            } else if (v.y <= 34) {
-              v.room = 'living';
-              v.x = 192;
-              v.y = 206;
-              v.tx = 192;
-              v.ty = 206;
-              group.stage = 'living';
-              group.members.forEach((member, index) => {
-                if (member.schoolLeader) return;
-                member.room = 'living';
-                member.x = 192 + ((index - 1) % 3 - 1) * 18;
-                member.y = 206 + Math.floor((index - 1) / 3) * 16;
-                member.tx = member.x;
-                member.ty = member.y;
-              });
+        if (group.stage === 'formed') {
+          if (v.schoolLeader) {
+            group.formHold -= dtReal;
+            if (group.formHold <= 0) {
+              group.stage = 'crossing';
+              group.crossingStarted = true;
             }
           }
+          return true;
+        }
 
-          const enteredLiving = v.room === 'living' && group.stage === 'living' &&
-            group.members.every(member => member.room === 'living' && member.y > 150);
-          if (enteredLiving) {
-            group.released = true;
-            group.members.forEach(student => {
-              student.schoolGroup = null;
-              student.life = 1;
-              student.schoolVisitUntil = state.gameSeconds + 86400;
-              const spot = findFreeFloorSpot('living', 36, W - 36, 48, H - 34);
-              student.tx = spot.x;
-              student.ty = spot.y;
-            });
-            showToast('🏫 La clase llegó al living y ya puede recorrerlo libremente.');
+        if (group.stage === 'crossing') {
+          if (!v.route && v.room === 'living') {
+            releaseSchoolStudent(v, group);
+            if (group.members.every(member => !member.schoolGroup)) group.released = true;
             return true;
           }
+
+          const previousStudent = group.members.find(member => member.schoolIndex === v.schoolIndex - 1);
+          const turnToEnter = v.schoolLeader || (previousStudent && previousStudent.room === 'living');
+          if (!v.route && v.room === 'front_garden' && turnToEnter) setStudentRoomRoute(v, 'living');
+          if (v.route) {
+            moveStudentAlongRoute(v, dtReal);
+            if (!v.route && v.room === 'living') {
+              releaseSchoolStudent(v, group);
+              if (group.members.every(member => !member.schoolGroup)) group.released = true;
+            }
+          }
+          return true;
         }
+
         return true;
       }
       if (v.role === 'school' && v.schoolVisitUntil) {
@@ -4435,35 +4429,76 @@
     return { roomId: targetRoom, x: spot.x, y: spot.y };
   }
 
+  function releaseSchoolStudent(student, group) {
+    if (!student.schoolGroup) return;
+    const explorationRooms = ['living', 'catroom', 'main_garden', 'terrace', 'bedroom', 'kitchen', 'pantry', 'bathroom', 'front_garden'];
+    const destinationRoom = explorationRooms[student.schoolIndex % explorationRooms.length];
+    const minX = destinationRoom === 'pantry' ? 114 : 36;
+    const maxX = destinationRoom === 'pantry' ? 270 : W - 36;
+    const spot = findFreeFloorSpot(destinationRoom, minX, maxX, 48, H - 34);
+
+    student.schoolGroup = null;
+    student.life = 1;
+    student.schoolVisitUntil = state.gameSeconds + 86400;
+    student.schoolDestination = { roomId: destinationRoom, x: spot.x, y: spot.y };
+    student.tx = spot.x;
+    student.ty = spot.y;
+    student.route = null;
+    student.routeIndex = 0;
+    student.routeWatch = null;
+    if (student.room !== destinationRoom) setStudentRoomRoute(student, destinationRoom);
+  }
+
   function setStudentRoomRoute(student, destinationRoom) {
     const path = findRoomPath(student.room, destinationRoom);
     if (!path || path.length === 0) {
       const spot = findFreeFloorSpot(student.room, 36, W - 36, 48, H - 34);
       student.tx = spot.x; student.ty = spot.y;
       student.route = null;
-      return;
+      student.routeIndex = 0;
+      return false;
     }
     const route = [];
     let current = student.room;
     for (let i = 1; i < path.length; i++) {
       const door = getDoorForRoute(current, path[i]);
-      if (!door) return;
+      if (!door) {
+        student.route = null;
+        student.routeIndex = 0;
+        return false;
+      }
       route.push({ room: current, doorTo: door.to, x: door.x, y: door.y });
       route.push({ room: door.to, doorTo: null, x: door.tx, y: door.ty });
       current = door.to;
     }
     student.route = route;
     student.routeIndex = 0;
+    student.routeWatch = null;
+    student.routeDestinationRoom = destinationRoom;
+    return true;
   }
 
   function moveStudentAlongRoute(student, dtReal) {
     if (!student.route || student.routeIndex >= student.route.length) {
       student.route = null;
       student.routeIndex = 0;
-      const spot = findFreeFloorSpot(student.room, 36, W - 36, 48, H - 34);
-      student.tx = spot.x;
-      student.ty = spot.y;
+      student.routeWatch = null;
       return false;
+    }
+
+    const watch = student.routeWatch;
+    if (watch && watch.room === student.room && Math.hypot(student.x - watch.x, student.y - watch.y) < 1) {
+      watch.stalledFor += dtReal;
+    } else {
+      student.routeWatch = { x: student.x, y: student.y, room: student.room, stalledFor: 0 };
+    }
+    if (student.routeWatch.stalledFor > 6) {
+      const destinationRoom = student.routeDestinationRoom;
+      student.routeWatch = null;
+      student.route = null;
+      student.routeIndex = 0;
+      if (destinationRoom && destinationRoom !== student.room) setStudentRoomRoute(student, destinationRoom);
+      return true;
     }
 
     const step = student.route[student.routeIndex];
@@ -4514,14 +4549,14 @@
   function spawnVisitors(type, count) {
     const isSchool = type === 'school';
     const room = isSchool ? 'front_garden' : (state.room === 'alley' || state.room === 'cemetery' ? 'living' : state.room);
-    const studentCount = isSchool ? Math.min(count, 7) : Math.min(count, 8);
+    const studentCount = isSchool ? Math.max(1, Math.floor(count || 0)) : Math.min(count, 8);
     const shown = isSchool ? studentCount + 1 : studentCount;
     const group = isSchool ? {
       direction: Math.random() < 0.5 ? 1 : -1,
       trail: [],
       members: [],
       maxTrailLength: studentCount * 15 + 24,
-      stage: 'approach',
+      stage: 'forming',
       destination: { x: 120, y: 24 }
     } : null;
     const roomMinX = room === 'pantry' ? 114 : 24;
