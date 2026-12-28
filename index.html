@@ -3626,17 +3626,23 @@
           v.y += dy / distance * step;
           if (v.x >= 22 && v.x <= W - 22) resolveGroundCollisions(v, v.room);
         }
+        if (!v.schoolLeader && v.room === 'front_garden' && v.y <= 34 && v.x >= 112 && v.x <= 128) {
+          v.room = 'living';
+          v.x = 192;
+          v.y = 206;
+          v.tx = 192 + (v.schoolIndex % 3 - 1) * 18;
+          v.ty = 206 - Math.floor(v.schoolIndex / 3) * 12;
+          return true;
+        }
         if (v.schoolLeader) {
           if (v.room === 'front_garden' && v.y <= 34 && v.x >= 112 && v.x <= 128) {
-            group.members.forEach(member => {
-              member.room = 'living';
-              member.x = 192;
-              member.y = 206;
-            });
+            v.room = 'living';
+            v.x = 192;
+            v.y = 206;
             v.tx = 192;
             v.ty = 206;
             group.stage = 'inside_living';
-            showToast('🏫 La clase cruzó la entrada frontal y llegó al living.');
+            showToast('🏫 La maestra cruzó la entrada frontal al living.');
           }
 
           const enteredLiving = v.room === 'living' && group.members.every(member =>
