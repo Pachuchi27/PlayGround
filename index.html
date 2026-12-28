@@ -4773,7 +4773,9 @@
       // The first child starts exploring immediately.  Keep unloading in
       // parallel in the common exploration branch, until every child is out.
       if (bus.students.some(s => s.active)) {
-        bus.phase='exploring'; bus.doorOpen=false; bus.dueDay=nowDay+1;
+        bus.phase='exploring'; bus.doorOpen=false;
+        bus.dueGameSeconds = (gameSeconds ?? (state.gameSeconds || 0)) + 86400;
+        bus.dueDay = Math.floor(bus.dueGameSeconds / 86400) + 1;
         if (bus.teacher && !bus.teacher.active) {
           bus.teacher.active=true;
           bus.teacher.mode='explore';
@@ -4849,7 +4851,9 @@
           bus.stepWait=0.28;
         }
       }
-      if (bus.phase === 'exploring' && bus.students.every(s => s.active) && nowDay >= bus.dueDay) {
+      if (bus.phase === 'exploring' && bus.students.every(s => s.active) &&
+          ((bus.dueGameSeconds != null && (gameSeconds ?? state.gameSeconds) >= bus.dueGameSeconds) ||
+           (bus.dueGameSeconds == null && nowDay >= bus.dueDay))) {
         bus.phase='gathering'; bus.doorOpen=true; bus.activeIndex=0;
         bus.students.forEach(s => { s.mode='gather'; s.targetRoom='front_garden'; s.routeRooms=studentRoomRoute(s.room,'front_garden'); s.routeIndex=0; s.path=[]; s.pathIndex=0; });
         if (bus.teacher) {
@@ -4927,14 +4931,29 @@
       const active = bus.students.filter(s=>s.active);
       active.forEach(s => {
         s.phase += dt*8;
-        if (bus.phase==='exploring' && s.mode==='explore' && s.wait<=0 && !s.targetRoom) {
-          chooseIndependentStudentDestination(s);
+        if (bus.phase==='exploring' && s.mode==='explore') {
+          if (s.wait<=0 && !s.targetRoom) chooseIndependentStudentDestination(s);
+
+          const nearCat = state.cats.find(c => c.room === s.room && !c.initiatedAction &&
+            dist(c.x, c.y, s.x, s.y) < 28 && c.ageDays >= 2);
+          if (nearCat && (nearCat.initiationCooldown || 0) <= 0) {
+            nearCat.initiatedAction = 'approach';
+            nearCat.targetStudentId = s.id;
+            nearCat.initiationGoal = { x: s.x, y: s.y };
+            nearCat.action = 'walk';
+            nearCat.actionTimer = 3.5;
+            nearCat.initiationCooldown = rand(8, 14);
+            s.petTimer = 1.2;
+            s.heartCooldown = 1.2;
+            s.facing = nearCat.x >= s.x ? 1 : -1;
+            nearCat.happy = clamp((nearCat.happy || 50) + 2, 0, 100);
+          }
         }
         if (bus.phase==='gathering' && s.room==='front_garden' && s.mode==='queue') return;
         if (s.mode==='board') {
           const door={x:bus.x+82,y:bus.y+24};
           const dx=door.x-s.x,dy=door.y-s.y,d=Math.hypot(dx,dy),step=38*dt;
-          if(d<=step){s.x=door.x;s.y=door.y;s.active=false;s.mode='boarded';bus.activeIndex++;bus.stepWait=0.38;}
+          if(d<=step){s.x=door.x;s.y=door.y;s.active=false;s.mode='boarded';bus.activeIndex++;bus.stepWait=0.08;}
           else if(d>0){s.x+=dx/d*step;s.y+=dy/d*step;s.facing=dx<0?-1:1;}
           return;
         }
@@ -4999,7 +5018,7 @@
               else if(s.mode==='explore'){
                 s.target=null;
                 s.targetRoom=null;
-                s.wait=rand(1.0,3.2);
+                s.wait=rand(0.8,2.2);
               }
             }
           }
@@ -5052,12 +5071,12 @@
         const slot = s.target;
         return s.active && s.mode==='queue' && s.pathIndex>=s.path.length && slot && Math.hypot(s.x-slot.x,s.y-slot.y)<=7;
       }) && (!teacher || !teacher.active || (teacher.mode==='queue' && teacher.pathIndex>=teacher.path.length && Math.hypot(teacher.x-schoolBusTeacherQueueSlot(bus).x,teacher.y-schoolBusTeacherQueueSlot(bus).y)<=7))) {
-        bus.phase='boarding'; bus.activeIndex=0; bus.stepWait=0.45;
+        bus.phase='boarding'; bus.activeIndex=0; bus.stepWait=0.16;
       }
       if(bus.phase==='boarding'){
         bus.stepWait=Math.max(0,bus.stepWait-dt);
         const s=bus.students.find(st=>st.active && st.mode==='queue');
-        if(s && bus.stepWait<=0){s.mode='board';bus.stepWait=0.12;}
+        if(s && bus.stepWait<=0){s.mode='board';bus.stepWait=0.05;}
 
         if(bus.students.every(st=>!st.active)){
           if(teacher && teacher.active && teacher.mode!=='board'){
@@ -5070,9 +5089,9 @@
             else if(d>0){teacher.x+=dx/d*step;teacher.y+=dy/d*step;teacher.facing=dx<0?-1:1;}
           }
           if(teacher && !teacher.active){
-            bus.phase='departing';bus.doorOpen=true;
+            bus.phase='departing';bus.doorOpen=false;
           } else if(!teacher){
-            bus.phase='departing';bus.doorOpen=true;
+            bus.phase='departing';bus.doorOpen=false;
           }
         }
       }
