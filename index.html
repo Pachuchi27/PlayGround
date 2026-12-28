@@ -765,6 +765,7 @@
   let particles = [];
   let visitors = [];
   let schoolBus = null;
+  const schoolBusQueue = [];
   let lastFrameTime = performance.now();
   let lastSaveTime = 0;
 
@@ -4458,7 +4459,8 @@
     const vRoom = (state.room === 'alley' || state.room === 'cemetery') ? 'living' : state.room;
     const rb = getRoomInnerBounds(vRoom);
     const usable = Math.max(80, (rb.right - rb.left) - 36);
-    for (let i = 0; i < shown; i++) {
+    // Las visitas escolares solo se materializan en la llegada del autobús.
+    if (type !== 'school') for (let i = 0; i < shown; i++) {
       const variant = type === 'senior'
         ? (i % 3)
         : (type === 'school' ? (i % STUDENT_PALETTES.length) : (type === 'helper' ? (i % 2) : null));
@@ -4493,19 +4495,26 @@
   }
 
   function startSchoolBus(count) {
-    if (schoolBus) return;
+    const groupSize = Math.max(1, Math.min(Math.floor(Number(count) || 1), 8));
+    if (schoolBus) {
+      schoolBusQueue.push(groupSize);
+      return;
+    }
     schoolBus = {
       x: W + 112, y: 192, phase: 'arriving', doorOpen: false,
       wheelPhase: 0, suspension: 0, clock: 0, activeIndex: 0, stepWait: 0,
       dueDay: null, smokeTimer: 0, smoke: [],
-      students: Array.from({ length: Math.min(count, 8) }, (_, i) => ({
+      students: Array.from({ length: groupSize }, (_, i) => ({
         variant: i % STUDENT_PALETTES.length,
         x: 0, y: 0,
         tx: 0, ty: 0,
         active: false,
         done: false,
+        emerged: false,
         phase: rand(0, 6),
-        roamTimer: 0
+        disembarkDelay: i * 0.42,
+        enteringDelay: i * 0.22,
+        groupSlot: i
       }))
     };
   }
@@ -4531,86 +4540,108 @@
       bus.x = Math.max(72, bus.x - 104 * dt);
       if (bus.x <= 72) {
         bus.x = 72; bus.phase = 'unloading'; bus.doorOpen = true;
-        bus.activeIndex = 0; bus.stepWait = 0.45;
+        bus.activeIndex = 0; bus.stepWait = 0.45; bus.clock = 0;
+        const doorX = bus.x + 83, doorY = 214;
+        bus.students.forEach((student, i) => {
+          student.active = true;
+          student.x = doorX + ((i % 4) - 1.5) * 7;
+          student.y = doorY + Math.floor(i / 4) * 8;
+          student.tx = student.x;
+          student.ty = student.y;
+        });
       }
       return;
     }
 
-    if (bus.phase === 'unloading' || bus.phase === 'loading') {
+    if (bus.phase === 'unloading') {
+      bus.clock += dt;
+      bus.stepWait = Math.max(0, bus.stepWait - dt);
+      // El grupo ya está visible junto a la puerta; cada estudiante sale en una secuencia breve.
+      bus.students.forEach((student, i) => {
+        student.phase = (student.phase || 0) + dt * 9;
+        if (bus.clock >= student.disembarkDelay && !student.emerged) {
+          student.emerged = true;
+          student.done = false;
+
+          const row = i % 4;
+          const lane = Math.floor(i / 4);
+          student.tx = 102 + row * 12;
+          student.ty = 54 + lane * 12;
+        }
+
+        if (!student.emerged) return;
+        if (!student.done) {
+          const dx = student.tx - student.x, dy = student.ty - student.y;
+          const distance = Math.hypot(dx, dy);
+          if (distance <= 38 * dt) {
+            student.x = student.tx;
+            student.y = student.ty;
+            student.done = true;
+          } else {
+            student.x += dx / distance * 34 * dt;
+            student.y += dy / distance * 34 * dt;
+          }
+        }
+      });
+
+      bus.activeIndex = bus.students.filter(s => s.done).length;
+      if (bus.activeIndex >= bus.students.length && bus.stepWait <= 0) {
+        bus.phase = 'entering';
+        bus.activeIndex = 0;
+        bus.clock = 0;
+        bus.students.forEach(student => { student.entering = false; });
+      }
+      return;
+    }
+
+    if (bus.phase === 'entering') {
+      bus.clock += dt;
+
+      bus.students.forEach(student => {
+        if (!student.done || !student.active) return;
+        student.phase = (student.phase || 0) + dt * 8;
+        if (!student.entering) {
+          if (bus.clock < student.enteringDelay) return;
+          student.entering = true;
+          student.tx = 120;
+          student.ty = 34;
+        }
+        const dx = student.tx - student.x, dy = student.ty - student.y;
+        const distance = Math.hypot(dx, dy);
+        if (distance <= 34 * dt) {
+          student.x = student.tx;
+          student.y = student.ty;
+          student.active = false;
+        } else {
+          student.x += dx / distance * 34 * dt;
+          student.y += dy / distance * 34 * dt;
+        }
+      });
+
+      bus.activeIndex = bus.students.filter(s => !s.active).length;
+      if (bus.activeIndex >= bus.students.length) {
+        bus.phase = 'parked';
+        bus.doorOpen = false;
+        bus.dueDay = nowDay + 1;
+        showToast('🚌 El autobús escolar permanecerá estacionado por el día completo.');
+      }
+      return;
+    }
+
+    if (bus.phase === 'loading') {
       bus.stepWait = Math.max(0, bus.stepWait - dt);
       const student = bus.students[bus.activeIndex];
-
       if (student && bus.stepWait <= 0) {
         if (!student.active) {
           student.active = true;
           student.done = false;
-          if (bus.phase === 'unloading') {
-            student.x = bus.x + 83;
-            student.y = 214;
-            student.tx = rand(42, 332);
-            student.ty = rand(80, 205);
-          } else {
-            student.x = student.tx || rand(42, 332);
-            student.y = student.ty || rand(80, 205);
-            student.tx = bus.x + 83;
-            student.ty = 214;
-          }
+          student.x = bus.x + 83;
+          student.y = 214;
         }
-
-        const dx = student.tx - student.x, dy = student.ty - student.y;
-        const distance = Math.hypot(dx, dy);
-        student.phase = (student.phase || 0) + dt * 10;
-        if (distance <= 40 * dt) {
-          student.x = student.tx;
-          student.y = student.ty;
-          if (bus.phase === 'unloading') {
-            student.done = true;
-            student.active = true;
-            student.tx = student.x + rand(-14, 14);
-            student.ty = clamp(student.y + rand(-12, 12), 72, 206);
-            student.roamTimer = rand(1.5, 4);
-            bus.activeIndex++;
-            bus.stepWait = 0.65;
-          } else {
-            student.active = false;
-            student.done = true;
-            bus.activeIndex++;
-            bus.stepWait = 0.42;
-          }
-        } else if (distance > 0) {
-          student.x += dx / distance * 42 * dt;
-          student.y += dy / distance * 42 * dt;
-        }
+        bus.activeIndex++;
+        bus.stepWait = 0.42;
       }
-
-      if (bus.phase === 'unloading') {
-        bus.students.forEach((s, i) => {
-          if (!s.done) return;
-          s.roamTimer -= dt;
-          if (s.roamTimer <= 0) {
-            s.tx = clamp(s.x + rand(-34, 34), 36, 348);
-            s.ty = clamp(s.y + rand(-24, 24), 72, 206);
-            s.roamTimer = rand(2, 5);
-          }
-          const rx = s.tx - s.x, ry = s.ty - s.y;
-          const rd = Math.hypot(rx, ry);
-          if (rd > 1) {
-            s.x += rx / rd * 18 * dt;
-            s.y += ry / rd * 18 * dt;
-            s.phase = (s.phase || 0) + dt * 6;
-          }
-        });
-      }
-
-      if (bus.activeIndex >= bus.students.length && bus.stepWait <= 0) {
-        if (bus.phase === 'unloading') {
-          bus.phase = 'parked'; bus.doorOpen = false;
-          bus.dueDay = nowDay + 1;
-          showToast('🚌 El autobús escolar permanecerá estacionado por el día completo.');
-        } else {
-          bus.phase = 'departing'; bus.doorOpen = false;
-        }
-      }
+      if (bus.activeIndex >= bus.students.length && bus.stepWait <= 0) bus.phase = 'departing';
       return;
     }
 
@@ -4625,7 +4656,10 @@
       });
     } else if (bus.phase === 'departing') {
       bus.x -= 116 * dt;
-      if (bus.x < -120) schoolBus = null;
+      if (bus.x < -120) {
+        schoolBus = null;
+        if (schoolBusQueue.length) startSchoolBus(schoolBusQueue.shift());
+      }
     }
   }
 
