@@ -771,7 +771,7 @@
 
   function createFreshState() {
     return {
-      version: 9,
+      version: 10,
       room: 'living',
       gameSeconds: 8 * 3600, // Día 1, 08:00:00 (1 día = 86400s de juego = 60s reales a x1)
       speed: 1,
@@ -803,6 +803,9 @@
       messages: [
         { id:'m_welcome', from:'Refugio', icon:'🏠', type:'info', text:'¡Bienvenido a Tiny Paws Refugio! Toca a tu gato para abrir su ficha o usa el celular para explorar el Callejón y recibir visitas.', day:1, status:'leido', unread:false }
       ],
+      eventsEnabled: { school:true, elderly:true },
+      eventSchedule: [],
+      nextVisitRequestAt: 8 * 3600 + 0.55 * 86400,
       visitCooldown: 0,
       discoveredBreeds: {},
       discoveredSecrets: {},
@@ -834,6 +837,12 @@
     s.stats = Object.assign({}, defaults.stats, (source.stats && typeof source.stats === 'object') ? source.stats : {});
     s.settings = Object.assign({}, defaults.settings, (source.settings && typeof source.settings === 'object') ? source.settings : {});
     s.kitchenBall = Object.assign({}, defaults.kitchenBall, (source.kitchenBall && typeof source.kitchenBall === 'object') ? source.kitchenBall : {});
+    s.eventsEnabled = Object.assign({ school:true, elderly:true }, source.eventsEnabled && typeof source.eventsEnabled === 'object' ? source.eventsEnabled : {});
+    s.eventsEnabled.school = s.eventsEnabled.school !== false;
+    s.eventsEnabled.elderly = s.eventsEnabled.elderly !== false;
+    if (!Array.isArray(s.eventSchedule)) s.eventSchedule = [];
+    s.eventSchedule = s.eventSchedule.filter(e => e && e.id && ['school','senior'].includes(e.visitType) && Number.isFinite(Number(e.scheduledAt)));
+    s.nextVisitRequestAt = Number.isFinite(Number(s.nextVisitRequestAt)) ? Number(s.nextVisitRequestAt) : (Number(source.gameSeconds) || 8 * 3600) + 0.55 * 86400;
 
     ['cats','alleyCats','cemeteryCats','pendingRescueQueue','memorialCats','memorialBoxes','memorialFlowers','cemeteryGraves','poops','placedItems','pendingOrders','deliveryBoxes','messages'].forEach(k => {
       if (!Array.isArray(s[k])) s[k] = [];
@@ -872,7 +881,7 @@
     if (!Number.isFinite(s.settings.masterVol)) s.settings.masterVol = 0.7;
     s.settings.sfx = s.settings.sfx !== false;
     s.activeSlot = Number.isInteger(s.activeSlot) && s.activeSlot >= 0 && s.activeSlot <= 2 ? s.activeSlot : null;
-    s.version = 9;
+    s.version = 10;
     return s;
   }
 
@@ -3841,11 +3850,11 @@
     // Cambio de día: entregas, veterinario, renovación de callejón/cementerio
     if (nowDay > prevDay) onNewDay(nowDay);
 
-    // Solicitudes de visitas aleatorias
-    state.visitCooldown -= dtReal * state.speed;
-    if (state.visitCooldown <= 0 && state.started) {
-      state.visitCooldown = rand(38, 65);
+    // Solicitudes autónomas según las categorías habilitadas; la agenda usa el reloj del juego.
+    processScheduledVisitEvents();
+    if (state.started && state.gameSeconds >= state.nextVisitRequestAt) {
       generateVisitRequest();
+      state.nextVisitRequestAt = state.gameSeconds + rand(0.65, 1.35) * 86400;
     }
 
     // Actualizar gatos del refugio
@@ -3992,7 +4001,7 @@
       return true;
     });
 
-    updateSchoolBus(dtReal, nowDay);
+    updateSchoolBus(dtReal, nowDay, state.gameSeconds);
 
     // Actualizar partículas
     particles = particles.filter(pt => {
@@ -4441,20 +4450,53 @@
   }
 
   function generateVisitRequest() {
-    const r = Math.random();
-    if (r < 0.34) {
-      const n = randInt(13, 20);
-      addPhoneMsg('Escuela Primaria', '🏫', 'visit', `¡Hola! Somos una maestra y ${n} alumnos. ¿Podemos visitar el refugio?`, { visitType:'school', count:n });
-    } else if (r < 0.67) {
-      const n = randInt(2, 10);
-      addPhoneMsg('Equipo de Limpieza', '🧹', 'visit', `Somos ${n} ayudantes voluntarios para limpiar y cuidar a los gatitos. ¿Pasamos?`, { visitType:'helper', count:n });
-    } else {
-      const n = randInt(2, 8);
-      addPhoneMsg('Club de Jubilados', '👵🏻', 'visit', `Somos un grupo de ${n} adultos mayores. ¿Podemos pasar un rato con los gatos?`, { visitType:'senior', count:n });
-    }
+    const enabled = [];
+    if (state.eventsEnabled.school) enabled.push('school');
+    if (state.eventsEnabled.elderly) enabled.push('senior');
+    const pending = state.messages.filter(m => m.type === 'visit' && m.status === 'pendiente');
+    if (!enabled.length || pending.length >= 3) return false;
+    const visitType = pick(enabled);
+    if (pending.some(m => m.visitType === visitType)) return false;
+
+    const isSchool = visitType === 'school';
+    const count = isSchool ? randInt(13, 20) : randInt(3, 8);
+    const from = isSchool
+      ? pick(['Escuela Arcoíris','Primaria Los Girasoles','Colegio Pequeños Exploradores','Escuela del Bosque'])
+      : pick(['Club de Jubilados La Amistad','Centro de Día Los Tilos','Grupo Abuelos Viajeros','Residencia Buen Descanso']);
+    const visitDay = getGameDay() + randInt(1, 4);
+    const hour = randInt(9, 16), minute = pick([0, 15, 30, 45]);
+    const scheduledAt = (visitDay - 1) * 86400 + hour * 3600 + minute * 60;
+    const durationHours = randInt(2, 4);
+    const icon = isSchool ? '🏫' : '👵🏻';
+    const kind = isSchool ? 'estudiantes' : 'visitantes';
+    const id = `visit_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 10)}`;
+    const when = `Día ${visitDay}, ${String(hour).padStart(2,'0')}:${String(minute).padStart(2,'0')}`;
+    addPhoneMsg(from, icon, 'visit', `Solicitud para ${when} · ${count} ${kind} · ${durationHours} h.`, {
+      id, visitType, count, requestedAt:scheduledAt, durationHours, requestName:from
+    });
+    saveGame(true);
+    return true;
   }
 
-  function spawnVisitors(type, count) {
+  function processScheduledVisitEvents() {
+    state.eventSchedule.forEach(event => {
+      if (event.status === 'Confirmed' && state.gameSeconds >= event.scheduledAt) {
+        event.status = 'In Progress';
+        event.startedAt = state.gameSeconds;
+        if (event.visitType === 'school') startSchoolBus(event.count, event.id, event.durationHours);
+        else spawnVisitors('senior', event.count, event);
+        addPhoneMsg(event.name, event.visitType === 'school' ? '🏫' : '👵🏻', 'info', `La visita aceptada ha comenzado (${event.count} visitantes).`);
+        saveGame(true);
+      }
+      if (event.visitType !== 'school' && event.status === 'In Progress' && state.gameSeconds >= event.endsAt) {
+        event.status = 'Completed';
+        saveGame(true);
+      }
+    });
+    updatePhoneBadge();
+  }
+
+  function spawnVisitors(type, count, event = null) {
     const shown = Math.min(count, 8);
     const vRoom = (state.room === 'alley' || state.room === 'cemetery') ? 'living' : state.room;
     const rb = getRoomInnerBounds(vRoom);
@@ -4485,7 +4527,8 @@
         shirt: type === 'school' ? '#4da6ff' : (type === 'helper' ? '#6bd18a' : '#c99ef5'),
         hair: type === 'senior' ? '#e6e6e6' : '#3a2b22',
         icon: type === 'school' ? '🧒' : (type === 'helper' ? '🧹' : '💘'),
-        life: 35, phase: rand(0, 6)
+        life: event ? Math.max(2, (event.endsAt - state.gameSeconds) / (1440 * Math.max(1, state.speed))) : 35,
+        eventId: event ? event.id : null, phase: rand(0, 6)
       });
     }
     state.stats.visitsAccepted++;
@@ -4569,18 +4612,19 @@
     student.tx = student.target.x; student.ty = student.target.y;
   }
 
-  function startSchoolBus(count) {
+  function startSchoolBus(count, eventId = null, durationHours = null) {
     const groupSize = Math.max(1, Math.min(Math.floor(Number(count) || 1), 8));
     if (schoolBus) { schoolBusQueue.push(groupSize); return; }
     schoolBus = {
       x: W + 112, y: 192, phase: 'arriving', doorOpen: false,
       wheelPhase: 0, suspension: 0, clock: 0, activeIndex: 0, stepWait: 0,
       dueDay: null, smokeTimer: 0, smoke: [], departureDay: null,
+      eventId: eventId, durationHours: durationHours,
       students: Array.from({ length: groupSize }, (_, i) => createSchoolStudent(i))
     };
   }
 
-  function updateSchoolBus(dt, nowDay) {
+  function updateSchoolBus(dt, nowDay, gameSeconds = null) {
     const bus = schoolBus;
     if (!bus) return;
     bus.wheelPhase += dt * (bus.phase === 'arriving' || bus.phase === 'departing' ? 13 : 0.8);
@@ -4683,7 +4727,15 @@
     }
     if (bus.phase==='departing') {
       bus.x-=116*dt;
-      if(bus.x < -120){schoolBus=null;if(schoolBusQueue.length)startSchoolBus(schoolBusQueue.shift());}
+      if(bus.x < -120){
+        if (bus.eventId) {
+          const event = state.eventSchedule.find(e => e.id === bus.eventId);
+          if (event) { event.status='Completed'; saveGame(true); }
+        }
+        const queued=schoolBusQueue.shift();
+        schoolBus=null;
+        if(queued)startSchoolBus(queued);
+      }
     }
   }
 
@@ -5148,7 +5200,7 @@
   function openPhone(tab = phoneTab) {
     activeModal = 'phone'; phoneTab = tab;
     const tabs = [
-      ['inbox','📩 Bandeja'], ['shop','🛒 Tienda'], ['travel','🚗 Traslados'], ['map','🗺️ Mapa'], ['rescue','🐾 Rescatar']
+      ['inbox','📩 Bandeja'], ['events','📅 Eventos'], ['shop','🛒 Tienda'], ['travel','🚗 Traslados'], ['map','🗺️ Mapa'], ['rescue','🐾 Rescatar']
     ].map(([id, lbl]) => `<button class="tab-btn ${tab===id?'active':''}" onclick="window._phoneTab('${id}')">${lbl}</button>`).join('');
 
     let body = `<div class="row" style="margin-bottom:8px"><span>🪙 Monedas: <b>${state.coins}</b></span><span>🐱 Gatos: <b>${state.cats.length}</b></span></div>`;
@@ -5166,6 +5218,40 @@
               <button class="btn bad" onclick="window._handleVisit('${m.id}',false)">✖ RECHAZAR</button>
             </div>` : `<div style="font-size:10px;color:var(--muted)">Estado: ${m.status}</div>`}
         </div>`).join('');
+    } else if (tab === 'events') {
+      const fmtEventTime = e => {
+        const day = Math.floor(e.scheduledAt / 86400) + 1;
+        const within = e.scheduledAt % 86400;
+        const hh = String(Math.floor(within / 3600)).padStart(2,'0');
+        const mm = String(Math.floor((within % 3600) / 60)).padStart(2,'0');
+        return `Día ${day} · ${hh}:${mm}`;
+      };
+      body += `
+        <div class="grid-2">
+          <div class="card">
+            <div class="row"><b>🏫 Visitas escolares</b><button class="btn ${state.eventsEnabled.school?'bad':''}" onclick="window._toggleEventCategory('school')">${state.eventsEnabled.school?'DESACTIVAR':'ACTIVAR'}</button></div>
+            <div style="font-size:10px;color:var(--muted)">Estado: <b>${state.eventsEnabled.school?'ENABLED':'DISABLED'}</b></div>
+          </div>
+          <div class="card">
+            <div class="row"><b>👵🏻 Visitantes mayores</b><button class="btn ${state.eventsEnabled.elderly?'bad':''}" onclick="window._toggleEventCategory('elderly')">${state.eventsEnabled.elderly?'DESACTIVAR':'ACTIVAR'}</button></div>
+            <div style="font-size:10px;color:var(--muted)">Estado: <b>${state.eventsEnabled.elderly?'ENABLED':'DISABLED'}</b></div>
+          </div>
+        </div>
+        <h3 style="margin:10px 0 6px">Solicitudes pendientes</h3>
+      `;
+      const requests = state.messages.filter(m => m.type === 'visit' && m.status === 'pendiente');
+      body += requests.length ? requests.map(m => `
+        <div class="card">
+          <div class="row"><b>${m.icon} ${m.requestName || m.from}</b><span style="color:var(--muted);font-size:10px">Pendiente</span></div>
+          <div style="margin:5px 0">Día ${Math.floor(m.requestedAt/86400)+1} · ${String(Math.floor((m.requestedAt%86400)/3600)).padStart(2,'0')}:${String(Math.floor((m.requestedAt%3600)/60)).padStart(2,'0')} · ${m.count} personas · ${m.durationHours||2} h</div>
+          <div class="row"><button class="btn good" onclick="window._handleVisit('${m.id}',true)">✔ Aceptar</button><button class="btn bad" onclick="window._handleVisit('${m.id}',false)">✖ Rechazar</button></div>
+        </div>`).join('') : '<div class="card" style="color:var(--muted)">No hay solicitudes pendientes.</div>';
+      body += '<h3 style="margin:10px 0 6px">Agenda</h3>';
+      body += state.eventSchedule.length ? [...state.eventSchedule].sort((a,b)=>a.scheduledAt-b.scheduledAt).map(e => `
+        <div class="card">
+          <div class="row"><b>${e.visitType==='school'?'🏫':'👵🏻'} ${e.name}</b><span style="font-size:10px"><b>${e.status}</b></span></div>
+          <div style="font-size:11px;margin-top:4px">${fmtEventTime(e)} · ${e.count} visitantes · ${e.durationHours||2} h</div>
+        </div>`).join('') : '<div class="card" style="color:var(--muted)">No hay visitas confirmadas.</div>';
     } else if (tab === 'shop') {
       body += `<div class="grid-2">` + SHOP_ITEMS.filter(s => s.price > 0).map(s => `
         <div class="card">
@@ -5201,16 +5287,44 @@
   }
 
   window._phoneTab = t => openPhone(t);
+  window._toggleEventCategory = category => {
+    if (category === 'school') state.eventsEnabled.school = !state.eventsEnabled.school;
+    if (category === 'elderly') state.eventsEnabled.elderly = !state.eventsEnabled.elderly;
+    saveGame(true);
+    openPhone('events');
+  };
   window._handleVisit = (id, ok) => {
     const m = state.messages.find(x => x.id === id);
     if (!m || m.status !== 'pendiente') return;
     m.status = ok ? 'aceptada' : 'rechazada';
+    m.unread = false;
     if (ok) {
-      spawnVisitors(m.visitType, m.count);
-      if (m.visitType === 'school') startSchoolBus(m.count);
+      const visitType = m.visitType === 'school' ? 'school' : (m.visitType === 'senior' ? 'senior' : null);
+      if (!visitType) { m.status = 'rechazada'; }
+      else {
+        const duplicate = state.eventSchedule.some(e => e.id === m.id);
+        if (!duplicate) {
+          state.eventSchedule.push({
+            id: m.id,
+            visitType,
+            name: m.requestName || m.from,
+            count: Math.min(8, Math.max(1, Math.floor(Number(m.count) || 1))),
+            scheduledAt: m.requestedAt,
+            durationHours: Math.max(1, Math.floor(Number(m.durationHours) || 2)),
+            endsAt: m.requestedAt + Math.max(1, Math.floor(Number(m.durationHours) || 2)) * 3600,
+            status: 'Confirmed',
+            createdAt: state.gameSeconds
+          });
+          state.stats.visitsAccepted++;
+          addPhoneMsg(m.requestName || m.from, visitType === 'school' ? '🏫' : '👵🏻', 'info', `Visita confirmada para el Día ${Math.floor(m.requestedAt/86400)+1}.`, { unread:false });
+          showToast('✅ Visita confirmada en la agenda');
+        }
+      }
+    } else {
+      showToast('Visita rechazada');
     }
     saveGame(true);
-    openPhone('inbox');
+    openPhone('events');
   };
   window._buyItem = id => {
     const item = SHOP_ITEMS.find(s => s.id === id);
