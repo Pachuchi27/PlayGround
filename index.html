@@ -4617,15 +4617,15 @@
   }
 
   function chooseIndependentStudentDestination(student) {
-    // Arrival movement deliberately excludes alley/cemetery and never selects
-    // the bus position.  Spread groups over indoor and outdoor house rooms.
+    // Each child follows a personal rotation through the house. The first stop
+    // differs for every seat in the group; later stops keep that individual
+    // pattern while avoiding alley/cemetery and the bus garden.
     const destinations = Object.keys(ROOMS).filter(r => r !== 'alley' && r !== 'cemetery' && r !== 'front_garden');
     if (!destinations.length) return;
-    let room = destinations[randInt(0, destinations.length - 1)];
-    // Bias outdoor variety, while guaranteeing the student leaves the bus garden.
-    if (student.exploreChoice % 4 === 3) room = 'terrace';
+    const stride = [1, 3, 5, 7][student.groupSlot % 4];
+    const roomIndex = (student.groupSlot + (student.exploreChoice || 0) * stride) % destinations.length;
+    const room = destinations[roomIndex];
     student.exploreChoice = (student.exploreChoice || 0) + 1;
-    const spot = findVisitorSpot(room);
     student.targetRoom = room;
     student.routeRooms = studentRoomRoute(student.room, room);
     student.routeIndex = 0;
@@ -4678,32 +4678,47 @@
     if (bus.phase === 'unloading') {
       bus.stepWait = Math.max(0, bus.stepWait - dt);
       const s = bus.students[bus.activeIndex];
-      if (!s) { bus.phase='exploring'; bus.doorOpen=false; bus.dueDay=nowDay+1; return; }
+      if (!s) {
+        // Exploration begins only after the whole group has formed its line.
+        if (bus.students.every(student => student.active && student.mode === 'formed')) {
+          bus.phase='exploring'; bus.doorOpen=false; bus.dueDay=nowDay+1;
+          bus.students.forEach(student => {
+            student.mode='explore';
+            chooseIndependentStudentDestination(student);
+          });
+        }
+        return;
+      }
       s.phase += dt * 9;
       if (!s.active && bus.stepWait <= 0) {
-        // Spawn only at the door, then immediately select a distant independent
-        // destination.  The bus door is never retained as a wait position.
-        s.active=true; s.mode='disembark'; s.room='front_garden';
+        // Release one child at a time from the bus, then walk to the house
+        // entrance and take a vertically stacked place on the front path.
+        s.active=true; s.mode='disembark'; s.disembarkStage='entrance'; s.room='front_garden';
         s.x=bus.x+82; s.y=bus.y+25;
         s.tx=s.x; s.ty=s.y;
         s.path=[]; s.pathIndex=0;
       }
       if (s.active && s.mode==='disembark') {
-        // Leave the bus door by moving onto the FRONT paved path.  The route
-        // heads toward the house entrance (x=120, y=24), never toward the rear
-        // or underneath the bus.  Exploration starts on the very next frame.
-        const doorExit = { x: 120, y: 56 };
-        const dx=doorExit.x-s.x, dy=doorExit.y-s.y, d=Math.hypot(dx,dy), step=38*dt;
-        if (d<=step) {
-          s.x=doorExit.x; s.y=doorExit.y;
-          s.mode='explore'; s.wait=0;
-          s.targetRoom='living';
-          s.routeRooms=studentRoomRoute('front_garden','living');
-          s.routeIndex=0; s._doorTarget=null; s.path=[]; s.pathIndex=0;
-          chooseIndependentStudentDestination(s);
-          bus.activeIndex++; bus.stepWait=0.36;
+        const destination = s.disembarkStage === 'entrance'
+          ? { x:120, y:56 }
+          : { x:120, y:166 - s.groupSlot * 15 };
+        const dx=destination.x-s.x, dy=destination.y-s.y;
+        const d=Math.hypot(dx,dy), step=38*dt;
+        if (d<=step+0.5) {
+          s.x=destination.x; s.y=destination.y;
+          if (s.disembarkStage === 'entrance') {
+            s.disembarkStage='lineup';
+            s.tx=120; s.ty=166 - s.groupSlot * 15;
+          } else {
+            s.mode='formed';
+            s.tx=s.x; s.ty=s.y;
+            bus.activeIndex++;
+            bus.stepWait=0.36;
+          }
         } else if (d>0) {
-          s.x+=dx/d*step; s.y+=dy/d*step; s.facing=dx<0?-1:1;
+          s.x+=dx/d*step; s.y+=dy/d*step;
+          s.facing=dx<0?-1:1;
+          s.tx=destination.x; s.ty=destination.y;
         }
       }
       return;
