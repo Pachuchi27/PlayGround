@@ -4701,7 +4701,7 @@
       if (s.active && s.mode==='disembark') {
         const destination = { x:120, y:166 - s.groupSlot * 15 };
         const dx=destination.x-s.x, dy=destination.y-s.y;
-        const d=Math.hypot(dx,dy), step=38*dt;
+        const d=Math.hypot(dx,dy), step=58*dt;
         if (d<=step+0.5) {
           s.x=destination.x; s.y=destination.y;
           s.mode='formed';
