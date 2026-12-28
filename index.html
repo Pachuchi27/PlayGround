@@ -3396,26 +3396,38 @@
 
   const CLEANER_PALETTES = [
     { uniform:'#42b9a8', uniformDark:'#247f76', pants:'#5ec4bd', pantsDark:'#3aa79f', hair:'#4bbfd1', hairDark:'#2f91a7', skin:'#f8b7a0', accent:'#eaf4ef', shoes:'#f0f1ea' },
-    { uniform:'#c25fc0', uniformDark:'#9d419f', pants:'#a62f65', pantsDark:'#7b244e', hair:'#312d38', hairDark:'#1d1b22', skin:'#f3c1ad', accent:'#e5edf2', shoes:'#f2efea' }
+    { uniform:'#c25fc0', uniformDark:'#9d419f', pants:'#a62f65', pantsDark:'#7b244e', hair:'#312d38', hairDark:'#1d1b22', skin:'#f3c1ad', accent:'#e5edf2', shoes:'#f2efea' },
+    { uniform:'#5d88c7', uniformDark:'#3f659e', pants:'#72a1cf', pantsDark:'#4c7ca8', hair:'#9a6a48', hairDark:'#70482f', skin:'#dba37f', accent:'#edf1f5', shoes:'#e8ebe5' },
+    { uniform:'#df8f6b', uniformDark:'#b86d50', pants:'#b7a4cf', pantsDark:'#927dad', hair:'#1f2435', hairDark:'#111522', skin:'#f2b997', accent:'#f7eee7', shoes:'#f1eee7' },
+    { uniform:'#7ba85c', uniformDark:'#587f40', pants:'#718db4', pantsDark:'#52698f', hair:'#d5b48a', hairDark:'#a58a67', skin:'#bd8067', accent:'#edf4e8', shoes:'#eceee7' },
+    { uniform:'#a979b7', uniformDark:'#80558f', pants:'#cb8d88', pantsDark:'#9e6866', hair:'#6f4a38', hairDark:'#493025', skin:'#ecc0a5', accent:'#f4edf6', shoes:'#edeae5' }
   ];
 
   function drawCleanerVisitor(v) {
-    const style = ((typeof v.variant === 'number' ? v.variant : 0) % 2 + 2) % 2;
+    const baseStyle = ((typeof v.variant === 'number' ? v.variant : 0) % 2 + 2) % 2;
+    const paletteSeed = typeof v.paletteIdx === 'number' ? v.paletteIdx : 0;
+    const style = ((baseStyle + paletteSeed) % CLEANER_PALETTES.length);
     const pal = CLEANER_PALETTES[style];
     const dir = (v.facing || 1) >= 0 ? 1 : -1;
     const walking = Math.hypot((v.tx || v.x) - v.x, (v.ty || v.y) - v.y) > 5;
-    const step = walking ? Math.sin(v.phase || 0) : Math.sin((v.phase || 0) * 0.28) * 0.24;
-    const bob = Math.abs(step) * (walking ? 0.9 : 0.18);
-    const armA = Math.round(step * 2.1);
-    const armB = Math.round(-step * 2.1);
-    const legA = Math.round(step * 1.7);
-    const legB = Math.round(-step * 1.7);
+    const phase = v.phase || 0;
+    const gait = walking ? Math.sin(phase) : Math.sin(phase * 0.28) * 0.18;
+    const oppositeGait = Math.sin(phase + Math.PI);
+    const bob = walking ? (0.55 + Math.abs(Math.cos(phase)) * 0.65) : Math.abs(gait) * 0.22;
+    const bodyLean = walking ? Math.round(Math.sin(phase + 0.8) * 0.45) : 0;
+    const armA = Math.round(gait * 2.8);
+    const armB = Math.round(oppositeGait * 2.8);
+    const legA = Math.round(gait * 1.45);
+    const legB = Math.round(oppositeGait * 1.45);
+    const heelA = walking && gait > 0.15 ? 1 : 0;
+    const heelB = walking && oppositeGait > 0.15 ? 1 : 0;
 
     ctx.save();
     ctx.translate(Math.round(v.x), Math.round(v.y));
     ctx.fillStyle = 'rgba(0,0,0,0.20)';
     ctx.beginPath(); ctx.ellipse(0, 9, 7.5, 2.4, 0, 0, Math.PI * 2); ctx.fill();
     ctx.scale(dir, 1);
+    ctx.rotate(walking ? Math.sin(phase * 0.5) * 0.012 : 0);
 
     const px = (rx, ry, rw, rh, col) => {
       ctx.fillStyle = col;
@@ -4447,8 +4459,8 @@
       const variant = type === 'senior'
         ? (i % 3)
         : (type === 'school' ? (i % STUDENT_PALETTES.length) : (type === 'helper' ? (i % 2) : null));
-      const paletteCount = type === 'senior' ? SENIOR_PALETTES[variant].length : 1;
-      const paletteIdx = type === 'senior' ? randInt(0, paletteCount - 1) : 0;
+      const paletteCount = type === 'senior' ? SENIOR_PALETTES[variant].length : (type === 'helper' ? CLEANER_PALETTES.length : 1);
+      const paletteIdx = type === 'senior' || type === 'helper' ? randInt(0, paletteCount - 1) : 0;
       const spawnX = clamp(Math.round(rb.left + 18 + ((i + 0.5) / shown) * usable + rand(-7, 7)), rb.left + 14, rb.right - 14);
       const spawnY = clamp(Math.round(rb.bottom - 16 + rand(-3, 3)), rb.top + 20, rb.bottom - 8);
       const vTarget = findVisitorSpot(vRoom);
